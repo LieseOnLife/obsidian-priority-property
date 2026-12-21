@@ -70,14 +70,38 @@ function findTypeManager(app: App): MetadataTypeManager | string {
   if (typeof text?.render !== "function" || typeof text.validate !== "function") {
     return "built-in widgets have an unexpected shape";
   }
-  const probe = mtm.getTypeInfo.call(mtm as MetadataTypeManager, PROPERTY_NAME, "probe") as Partial<TypeInfo> | undefined;
-  if (typeof probe?.inferred?.render !== "function") return "getTypeInfo returns an unexpected shape";
+  let probe: Partial<TypeInfo> | undefined;
+  try {
+    probe = mtm.getTypeInfo.call(mtm as MetadataTypeManager, PROPERTY_NAME, "probe");
+  } catch (err) {
+    return `getTypeInfo threw: ${String(err)}`;
+  }
+  if (typeof probe?.expected?.render !== "function" || typeof probe.inferred?.render !== "function") {
+    return "getTypeInfo returns an unexpected shape";
+  }
   return mtm as MetadataTypeManager;
 }
 
-function describeRaw(raw: unknown): string {
-  if (Array.isArray(raw)) return raw.map(describeRaw).join(", ");
-  return typeof raw === "string" ? raw : JSON.stringify(raw);
+function describeRaw(raw: unknown, seen = new WeakSet<object>()): string {
+  if (Array.isArray(raw)) {
+    if (seen.has(raw)) return "…";
+    seen.add(raw);
+    return raw.map((item) => describeRaw(item, seen)).join(", ");
+  }
+  if (typeof raw === "string") return raw;
+  try {
+    return JSON.stringify(raw) ?? String(raw);
+  } catch {
+    return String(raw);
+  }
+}
+
+function showMismatch(reason: string): void {
+  console.warn(`Priority Property: disabled, ${reason}`);
+  new Notice(
+    `Priority Property can't hook into this version of Obsidian (${reason}). ` +
+      "The priority property keeps its normal editor.",
+  );
 }
 
 /** Renders the pill for `match` into `el` (replacing its contents). */
@@ -113,6 +137,8 @@ class PriorityPill implements RenderedWidget {
   readonly type = PRIORITY_TYPE;
   readonly pillEl: HTMLElement;
   private menu: Menu | null = null;
+  /** Bumped whenever an open menu stops being valid; a pick only counts with the token it opened with. */
+  private menuToken = 0;
 
   constructor(
     readonly containerEl: HTMLElement,
@@ -130,9 +156,11 @@ class PriorityPill implements RenderedWidget {
       if (evt.isComposing) return;
       if (evt.key === "Enter" || evt.key === " ") {
         evt.preventDefault();
+        evt.stopPropagation();
         this.openMenu();
       } else if (evt.key === "Escape") {
         evt.preventDefault();
+        evt.stopPropagation();
         context.blur();
       }
     });
@@ -157,7 +185,8 @@ class PriorityPill implements RenderedWidget {
     this.refresh();
   }
 
-  private closeMenu(): void {
+  closeMenu(): void {
+    this.menuToken++;
     const menu = this.menu;
     this.menu = null;
     menu?.hide();
@@ -165,6 +194,7 @@ class PriorityPill implements RenderedWidget {
 
   private openMenu(): void {
     this.closeMenu();
+    const token = this.menuToken;
     const { levels } = this.host.settings;
     const current = matchPriority(this.value, levels);
     // Native menus would drop the colored pill titles to plain text.
@@ -174,6 +204,7 @@ class PriorityPill implements RenderedWidget {
       if (this.menu === menu) this.menu = null;
     });
     levels.forEach((level, index) => {
+      const label = level.label;
       menu.addItem((item) => {
         const title = createFragment((frag) => {
           renderPill(frag.createSpan(), { kind: "level", index, level }, levels);
@@ -183,10 +214,10 @@ class PriorityPill implements RenderedWidget {
           .setChecked(current.kind === "level" && current.index === index)
           .onClick(() => {
             // The Properties panel's onChange writes to whichever file the leaf shows now, so a
-            // menu left open across a file switch (detached pill) or a new value must not write.
-            if (this.menu !== menu || !this.connected) return;
-            this.setValue(level.label);
-            this.context.onChange(level.label);
+            // menu left open across a file switch, a new value or a levels change must not write.
+            if (token !== this.menuToken || !this.connected) return;
+            this.setValue(label);
+            this.context.onChange(label);
           });
       });
     });
@@ -205,9 +236,14 @@ function track(pill: PriorityPill): void {
   pruneAt = Math.max(64, livePills.size * 2);
 }
 
-/** Re-renders every open pill with the current levels; see the module comment. */
+function closeAllMenus(): void {
+  for (const pill of livePills) pill.closeMenu();
+}
+
+/** Closes open pill menus and re-renders every open pill with the current levels; see the module comment. */
 export function refreshWidgets(): void {
   for (const pill of livePills) {
+    pill.closeMenu();
     if (pill.connected) pill.refresh();
     else livePills.delete(pill);
   }
@@ -220,11 +256,7 @@ export function refreshWidgets(): void {
 export function installPriorityWidget(host: PillHost): () => void {
   const found = findTypeManager(host.app);
   if (typeof found === "string") {
-    console.warn(`Priority Property: disabled, ${found}`);
-    new Notice(
-      `Priority Property can't hook into this version of Obsidian (${found}). ` +
-        "The priority property keeps its normal editor.",
-    );
+    showMismatch(found);
     return () => {};
   }
   const mtm = found;
@@ -245,22 +277,40 @@ export function installPriorityWidget(host: PillHost): () => void {
   const previous = mtm.getTypeInfo;
   let active = true;
   const override = function (this: MetadataTypeManager, ...args: [string, unknown?]): TypeInfo {
-    if (active && args.length >= 2 && args[0].toLowerCase() === PROPERTY_NAME) {
+    const key: unknown = args[0];
+    if (active && args.length >= 2 && typeof key === "string" && key.toLowerCase() === PROPERTY_NAME) {
       return { expected: widget, inferred: widget };
     }
     return previous.apply(this, args);
   };
-  mtm.getTypeInfo = override;
-  mtm.trigger("changed", PROPERTY_NAME);
+  const unwrap = (): void => {
+    // Unwrap only if nobody wrapped us since; otherwise `active` makes ours a pass-through.
+    if (mtm.getTypeInfo !== override) return;
+    if (hadOwn) mtm.getTypeInfo = previous;
+    else delete (mtm as Partial<MetadataTypeManager>).getTypeInfo;
+  };
+
+  // A menu opened on the old note must not stay up after switching notes.
+  const fileOpenRef = host.app.workspace.on("file-open", closeAllMenus);
+  try {
+    mtm.getTypeInfo = override;
+    mtm.trigger("changed", PROPERTY_NAME);
+  } catch (err) {
+    active = false;
+    unwrap();
+    host.app.workspace.offref(fileOpenRef);
+    showMismatch(`setup failed: ${String(err)}`);
+    return () => {};
+  }
 
   return () => {
+    if (!active) return;
     active = false;
-    // Unwrap only if nobody wrapped us since; otherwise `active` makes ours a pass-through.
-    if (mtm.getTypeInfo === override) {
-      if (hadOwn) mtm.getTypeInfo = previous;
-      else delete (mtm as Partial<MetadataTypeManager>).getTypeInfo;
-    }
+    unwrap();
+    host.app.workspace.offref(fileOpenRef);
+    closeAllMenus();
     livePills.clear();
+    pruneAt = 64;
     mtm.trigger("changed", PROPERTY_NAME);
   };
 }

@@ -35,7 +35,16 @@ export function matchPriority(value: unknown, levels: readonly PriorityLevel[]):
 }
 
 export const LIGHT_TEXT = "#ffffff";
-export const DARK_TEXT = "#1a1a1a";
+export const DARK_TEXT = "#000000";
+
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/;
+
+/** True for a `{ label, color }` entry with a non-empty label and a `#rrggbb` color. */
+export function isPriorityLevel(value: unknown): value is PriorityLevel {
+  if (typeof value !== "object" || value === null) return false;
+  const { label, color } = value as Partial<Record<keyof PriorityLevel, unknown>>;
+  return typeof label === "string" && label !== "" && typeof color === "string" && HEX_COLOR.test(color);
+}
 
 /** WCAG 2 relative luminance of a `#rrggbb` color. */
 export function luminance(hex: string): number {
@@ -51,7 +60,7 @@ export function contrastRatio(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-/** Whichever of white or near-black text has the higher contrast on `bg`. */
+/** Whichever of white or black text has the higher contrast on `bg`. */
 export function textColorFor(bg: string): string {
   return contrastRatio(bg, LIGHT_TEXT) >= contrastRatio(bg, DARK_TEXT) ? LIGHT_TEXT : DARK_TEXT;
 }

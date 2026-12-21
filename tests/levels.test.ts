@@ -7,6 +7,7 @@ import {
   matchPriority,
   textColorFor,
 } from "../src/levels";
+import { DEFAULT_SETTINGS, settingsFromData } from "../src/settings";
 
 describe("matchPriority", () => {
   it.each(DEFAULT_LEVELS.map((level, index) => [level.label, index] as const))(
@@ -69,5 +70,32 @@ describe("textColorFor", () => {
   it("handles the extremes", () => {
     expect(textColorFor("#000000")).toBe(LIGHT_TEXT);
     expect(textColorFor("#ffffff")).toBe(DARK_TEXT);
+  });
+
+  it("reaches AA on mid gray, where white falls short", () => {
+    expect(contrastRatio("#777777", LIGHT_TEXT)).toBeLessThan(4.5);
+    expect(textColorFor("#777777")).toBe(DARK_TEXT);
+    expect(contrastRatio("#777777", DARK_TEXT)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("settingsFromData", () => {
+  it("keeps valid saved levels", () => {
+    const levels = [{ label: "Now", color: "#123456" }, { label: "Later", color: "#ABCDEF" }];
+    expect(settingsFromData({ levels })).toEqual({ levels });
+  });
+
+  it.each([
+    ["no data", null],
+    ["no levels", {}],
+    ["null levels", { levels: null }],
+    ["non-array levels", { levels: "0 - top" }],
+    ["empty levels", { levels: [] }],
+    ["a short color", { levels: [{ label: "Now", color: "#000" }] }],
+    ["a named color", { levels: [{ label: "Now", color: "pink" }] }],
+    ["a missing color", { levels: [{ label: "Now" }] }],
+    ["an empty label", { levels: [{ label: "", color: "#123456" }] }],
+  ])("falls back to the defaults with %s", (_name, data) => {
+    expect(settingsFromData(data)).toEqual(DEFAULT_SETTINGS);
   });
 });

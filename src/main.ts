@@ -1,5 +1,5 @@
 import { Plugin } from "obsidian";
-import { DEFAULT_SETTINGS, type PriorityPropertySettings } from "./settings";
+import { DEFAULT_SETTINGS, settingsFromData, type PriorityPropertySettings } from "./settings";
 import { installPriorityWidget, refreshWidgets } from "./widget";
 
 export default class PriorityPropertyPlugin extends Plugin {
@@ -11,8 +11,7 @@ export default class PriorityPropertyPlugin extends Plugin {
   }
 
   async loadSettings(): Promise<void> {
-    const data = (await this.loadData()) as Partial<PriorityPropertySettings> | null;
-    this.settings = { ...structuredClone(DEFAULT_SETTINGS), ...data };
+    this.settings = settingsFromData(await this.loadData());
   }
 
   /** Persists the settings, then repaints every open pill (Properties panels and Bases cells). */

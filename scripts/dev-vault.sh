@@ -8,7 +8,7 @@
 set -euo pipefail
 
 repo="$(cd "$(dirname "$0")/.." && pwd)"
-state="${PRIORITY_PROPERTY_STATE:-$HOME/.local/state/priority-property}"
+state="$HOME/.local/state/priority-property"
 plugin_id="priority-property"
 
 (cd "$repo" && npm run build --silent)
@@ -58,23 +58,19 @@ EOF
 seed_vault "$state/test-vault" '{"status":"text"}'
 seed_vault "$state/test-vault-2" '{"priority":"checkbox","status":"text"}'
 
-# obsidian://open only opens registered vaults, and Obsidian rewrites obsidian.json while it
-# runs, so a new vault can only be registered while Obsidian is closed. Never quit it here:
-# that would close the real vault windows too.
+# obsidian://open only opens vaults Obsidian already knows. The script never registers one
+# itself (that means editing Obsidian's global config) and never quits Obsidian (that would
+# close the real vault windows too), so a new scratch vault is opened once by hand.
 config="$HOME/Library/Application Support/obsidian/obsidian.json"
 missing=()
 for name in test-vault test-vault-2; do
-  jq -e --arg p "$state/$name" '.vaults | any(.path == $p)' "$config" > /dev/null || missing+=("$state/$name")
+  jq -e --arg p "$state/$name" '.vaults | any(.path == $p)' "$config" > /dev/null 2>&1 || missing+=("$state/$name")
 done
 if ((${#missing[@]})); then
-  if pgrep -x Obsidian > /dev/null; then
-    echo "dev-vault: scratch vaults aren't registered yet. Quit Obsidian once, then re-run." >&2
-    exit 1
-  fi
-  for path in "${missing[@]}"; do
-    jq --arg id "$(openssl rand -hex 8)" --arg p "$path" --argjson ts "$(date +%s000)" \
-      '.vaults[$id] = {path: $p, ts: $ts}' "$config" > "$config.tmp" && mv "$config.tmp" "$config"
-  done
+  echo "dev-vault: Obsidian doesn't know these scratch vaults yet. In Obsidian, use" >&2
+  echo "'Open another vault' > 'Open folder as vault' on each, then re-run:" >&2
+  printf '  %s\n' "${missing[@]}" >&2
+  exit 1
 fi
 
 for name in test-vault test-vault-2; do
@@ -88,6 +84,8 @@ done
 for vault in test-vault test-vault-2; do
   obsidian vault="$vault" eval code="(async () => {
     await app.plugins.setEnable(true);
+    // Reload so an already-open vault runs the bundle just built.
+    if (app.plugins.enabledPlugins.has('$plugin_id')) await app.plugins.disablePlugin('$plugin_id');
     await app.plugins.enablePluginAndSave('$plugin_id');
     return app.plugins.enabledPlugins.has('$plugin_id');
   })()"
