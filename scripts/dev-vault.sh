@@ -59,15 +59,18 @@ seed_vault "$state/test-vault" '{"status":"text"}'
 seed_vault "$state/test-vault-2" '{"priority":"checkbox","status":"text"}'
 
 # obsidian://open only opens registered vaults, and Obsidian rewrites obsidian.json while it
-# runs, so registering a new vault means quitting Obsidian once.
+# runs, so a new vault can only be registered while Obsidian is closed. Never quit it here:
+# that would close the real vault windows too.
 config="$HOME/Library/Application Support/obsidian/obsidian.json"
 missing=()
 for name in test-vault test-vault-2; do
   jq -e --arg p "$state/$name" '.vaults | any(.path == $p)' "$config" > /dev/null || missing+=("$state/$name")
 done
 if ((${#missing[@]})); then
-  osascript -e 'tell application "Obsidian" to quit' || true
-  while pgrep -x Obsidian > /dev/null; do sleep 1; done
+  if pgrep -x Obsidian > /dev/null; then
+    echo "dev-vault: scratch vaults aren't registered yet. Quit Obsidian once, then re-run." >&2
+    exit 1
+  fi
   for path in "${missing[@]}"; do
     jq --arg id "$(openssl rand -hex 8)" --arg p "$path" --argjson ts "$(date +%s000)" \
       '.vaults[$id] = {path: $p, ts: $ts}' "$config" > "$config.tmp" && mv "$config.tmp" "$config"
