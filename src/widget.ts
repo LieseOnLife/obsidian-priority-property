@@ -1,0 +1,250 @@
+import { Menu, Notice, type App } from "obsidian";
+import { matchPriority, textColorFor, type PriorityLevel, type PriorityMatch } from "./levels";
+import { PROPERTY_NAME } from "./settings";
+
+/**
+ * How the pill gets into Obsidian (internal API, checked against 1.15.1):
+ *
+ * `app.metadataTypeManager.getTypeInfo(key, value)` picks the widget that renders a property
+ * value. Exactly three callers pass a value: the Properties panel row (create + re-render) and
+ * the Bases table cell. We override `getTypeInfo` on this app's instance and return our widget
+ * only for those value calls on the `priority` key. One-argument calls (type menus, Bases column
+ * icons and filters, property suggestions) stay native, and the widget is never added to
+ * `registeredTypeWidgets`, so it can't appear in a type menu or be saved by `setType` into
+ * `assignedWidgets` / `.obsidian/types.json`.
+ *
+ * Refresh: every rendered pill registers itself in `livePills`. `refreshWidgets()` re-renders
+ * each connected pill in place with the current levels and drops detached ones. This is needed
+ * because Bases keeps a cell's widget while the widget identity and raw value are unchanged,
+ * so re-triggering a render alone would not repaint open cells after a color edit.
+ */
+export const PRIORITY_TYPE = "priority-level";
+
+interface WidgetContext {
+  app: App;
+  key: string;
+  sourcePath: string;
+  onChange(value: unknown): void;
+  blur(): void;
+}
+
+interface RenderedWidget {
+  type?: string;
+  containerEl: HTMLElement;
+  focus(target?: string): void;
+  setValue(value: unknown): void;
+}
+
+interface PropertyWidget {
+  type: string;
+  name(): string;
+  icon: string;
+  validate(value: unknown): boolean;
+  render(el: HTMLElement, value: unknown, context: WidgetContext): RenderedWidget;
+}
+
+interface TypeInfo {
+  expected: PropertyWidget;
+  inferred: PropertyWidget;
+}
+
+interface MetadataTypeManager {
+  registeredTypeWidgets: Record<string, PropertyWidget>;
+  getTypeInfo: (this: MetadataTypeManager, key: string, value?: unknown) => TypeInfo;
+  trigger(name: string, ...data: unknown[]): void;
+}
+
+interface PillHost {
+  app: App;
+  settings: { levels: PriorityLevel[] };
+}
+
+/** Returns the manager if its shape matches what the widget needs, or why it doesn't. */
+function findTypeManager(app: App): MetadataTypeManager | string {
+  const mtm = (app as App & { metadataTypeManager?: Partial<MetadataTypeManager> })
+    .metadataTypeManager;
+  if (!mtm) return "app.metadataTypeManager is missing";
+  if (typeof mtm.getTypeInfo !== "function") return "getTypeInfo is not a function";
+  if (typeof mtm.trigger !== "function") return "trigger is not a function";
+  const text = mtm.registeredTypeWidgets?.text;
+  if (typeof text?.render !== "function" || typeof text.validate !== "function") {
+    return "built-in widgets have an unexpected shape";
+  }
+  const probe = mtm.getTypeInfo.call(mtm as MetadataTypeManager, PROPERTY_NAME, "probe") as Partial<TypeInfo> | undefined;
+  if (typeof probe?.inferred?.render !== "function") return "getTypeInfo returns an unexpected shape";
+  return mtm as MetadataTypeManager;
+}
+
+function describeRaw(raw: unknown): string {
+  if (Array.isArray(raw)) return raw.map(describeRaw).join(", ");
+  return typeof raw === "string" ? raw : JSON.stringify(raw);
+}
+
+/** Renders the pill for `match` into `el` (replacing its contents). */
+export function renderPill(el: HTMLElement, match: PriorityMatch, levels: readonly PriorityLevel[]): void {
+  el.empty();
+  el.addClass("priority-pill");
+  el.dataset.priorityKind = match.kind;
+  el.style.removeProperty("--priority-bg");
+  el.style.removeProperty("--priority-fg");
+  switch (match.kind) {
+    case "level":
+      el.style.setProperty("--priority-bg", match.level.color);
+      el.style.setProperty("--priority-fg", textColorFor(match.level.color));
+      el.setText(match.level.label);
+      el.title = "Priority: click to change";
+      break;
+    case "legacy":
+      el.setText(`Legacy: ${String(match.value)}`);
+      el.title = "Old true/false priority value. Click to pick a level.";
+      break;
+    case "unknown":
+      el.setText(describeRaw(match.raw));
+      el.title = `Doesn't match any of the ${levels.length} priority levels. Click to pick one.`;
+      break;
+    case "empty":
+      el.setText("Pick priority");
+      el.title = "No priority set. Click to pick a level.";
+      break;
+  }
+}
+
+class PriorityPill implements RenderedWidget {
+  readonly type = PRIORITY_TYPE;
+  readonly pillEl: HTMLElement;
+
+  constructor(
+    readonly containerEl: HTMLElement,
+    private value: unknown,
+    private readonly host: PillHost,
+    private readonly context: WidgetContext,
+  ) {
+    this.pillEl = containerEl.createSpan({ attr: { tabindex: "0", role: "button" } });
+    this.pillEl.addEventListener("click", (evt) => {
+      evt.preventDefault();
+      evt.stopPropagation();
+      this.openMenu();
+    });
+    this.pillEl.addEventListener("keydown", (evt) => {
+      if (evt.isComposing) return;
+      if (evt.key === "Enter" || evt.key === " ") {
+        evt.preventDefault();
+        this.openMenu();
+      } else if (evt.key === "Escape") {
+        evt.preventDefault();
+        context.blur();
+      }
+    });
+    this.refresh();
+  }
+
+  get connected(): boolean {
+    return this.pillEl.isConnected;
+  }
+
+  refresh(): void {
+    renderPill(this.pillEl, matchPriority(this.value, this.host.settings.levels), this.host.settings.levels);
+  }
+
+  focus(): void {
+    this.pillEl.focus();
+  }
+
+  setValue(value: unknown): void {
+    this.value = value;
+    this.refresh();
+  }
+
+  private openMenu(): void {
+    const { levels } = this.host.settings;
+    const current = matchPriority(this.value, levels);
+    // Native menus would drop the colored pill titles to plain text.
+    const menu = new Menu().setUseNativeMenu(false);
+    levels.forEach((level, index) => {
+      menu.addItem((item) => {
+        const title = createFragment((frag) => {
+          renderPill(frag.createSpan(), { kind: "level", index, level }, levels);
+        });
+        item
+          .setTitle(title)
+          .setChecked(current.kind === "level" && current.index === index)
+          .onClick(() => {
+            this.setValue(level.label);
+            this.context.onChange(level.label);
+          });
+      });
+    });
+    const rect = this.pillEl.getBoundingClientRect();
+    menu.showAtPosition({ x: rect.left, y: rect.bottom }, this.pillEl.doc);
+  }
+}
+
+const livePills = new Set<PriorityPill>();
+let pruneAt = 64;
+
+function track(pill: PriorityPill): void {
+  livePills.add(pill);
+  if (livePills.size < pruneAt) return;
+  for (const p of livePills) if (!p.connected) livePills.delete(p);
+  pruneAt = Math.max(64, livePills.size * 2);
+}
+
+/** Re-renders every open pill with the current levels; see the module comment. */
+export function refreshWidgets(): void {
+  for (const pill of livePills) {
+    if (pill.connected) pill.refresh();
+    else livePills.delete(pill);
+  }
+}
+
+/**
+ * Makes `priority` values render as pills in this app. Returns the uninstaller. If the internal
+ * API doesn't match, leaves native Properties alone, shows one Notice and returns a no-op.
+ */
+export function installPriorityWidget(host: PillHost): () => void {
+  const found = findTypeManager(host.app);
+  if (typeof found === "string") {
+    console.warn(`Priority Property: disabled, ${found}`);
+    new Notice(
+      `Priority Property can't hook into this version of Obsidian (${found}). ` +
+        "The priority property keeps its normal editor.",
+    );
+    return () => {};
+  }
+  const mtm = found;
+
+  const widget: PropertyWidget = {
+    type: PRIORITY_TYPE,
+    name: () => "Priority",
+    icon: "lucide-flag",
+    validate: () => true,
+    render: (el, value, context) => {
+      const pill = new PriorityPill(el, value, host, context);
+      track(pill);
+      return pill;
+    },
+  };
+
+  const hadOwn = Object.hasOwn(mtm, "getTypeInfo");
+  const previous = mtm.getTypeInfo;
+  let active = true;
+  const override = function (this: MetadataTypeManager, ...args: [string, unknown?]): TypeInfo {
+    if (active && args.length >= 2 && args[0].toLowerCase() === PROPERTY_NAME) {
+      return { expected: widget, inferred: widget };
+    }
+    return previous.apply(this, args);
+  };
+  mtm.getTypeInfo = override;
+  mtm.trigger("changed", PROPERTY_NAME);
+
+  return () => {
+    active = false;
+    // Unwrap only if nobody wrapped us since; otherwise `active` makes ours a pass-through.
+    if (mtm.getTypeInfo === override) {
+      if (hadOwn) mtm.getTypeInfo = previous;
+      else delete (mtm as Partial<MetadataTypeManager>).getTypeInfo;
+    }
+    livePills.clear();
+    mtm.trigger("changed", PROPERTY_NAME);
+  };
+}

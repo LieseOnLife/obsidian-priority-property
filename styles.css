@@ -1,0 +1,44 @@
+.priority-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.1em 0.7em;
+  border-radius: 999px;
+  border: 1px solid transparent;
+  font-size: var(--font-ui-small);
+  font-weight: var(--font-semibold);
+  line-height: 1.6;
+  white-space: nowrap;
+  cursor: pointer;
+  background-color: var(--priority-bg, var(--background-modifier-hover));
+  color: var(--priority-fg, var(--text-normal));
+}
+
+.priority-pill:focus-visible {
+  outline: 2px solid var(--interactive-accent);
+  outline-offset: 1px;
+}
+
+.priority-pill[data-priority-kind="legacy"] {
+  border-style: dashed;
+  border-color: var(--text-muted);
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.priority-pill[data-priority-kind="unknown"] {
+  border-color: var(--text-error);
+  background-color: transparent;
+  color: var(--text-error);
+}
+
+.priority-pill[data-priority-kind="empty"] {
+  border-style: dashed;
+  border-color: var(--background-modifier-border);
+  background-color: transparent;
+  color: var(--text-faint);
+  font-weight: var(--font-normal);
+}
+
+.metadata-property-value > .priority-pill {
+  margin: var(--size-2-1) var(--size-4-1);
+}
