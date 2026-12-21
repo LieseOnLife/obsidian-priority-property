@@ -112,6 +112,7 @@ export function renderPill(el: HTMLElement, match: PriorityMatch, levels: readon
 class PriorityPill implements RenderedWidget {
   readonly type = PRIORITY_TYPE;
   readonly pillEl: HTMLElement;
+  private menu: Menu | null = null;
 
   constructor(
     readonly containerEl: HTMLElement,
@@ -151,15 +152,27 @@ class PriorityPill implements RenderedWidget {
   }
 
   setValue(value: unknown): void {
+    this.closeMenu();
     this.value = value;
     this.refresh();
   }
 
+  private closeMenu(): void {
+    const menu = this.menu;
+    this.menu = null;
+    menu?.hide();
+  }
+
   private openMenu(): void {
+    this.closeMenu();
     const { levels } = this.host.settings;
     const current = matchPriority(this.value, levels);
     // Native menus would drop the colored pill titles to plain text.
     const menu = new Menu().setUseNativeMenu(false);
+    this.menu = menu;
+    menu.onHide(() => {
+      if (this.menu === menu) this.menu = null;
+    });
     levels.forEach((level, index) => {
       menu.addItem((item) => {
         const title = createFragment((frag) => {
@@ -169,6 +182,9 @@ class PriorityPill implements RenderedWidget {
           .setTitle(title)
           .setChecked(current.kind === "level" && current.index === index)
           .onClick(() => {
+            // The Properties panel's onChange writes to whichever file the leaf shows now, so a
+            // menu left open across a file switch (detached pill) or a new value must not write.
+            if (this.menu !== menu || !this.connected) return;
             this.setValue(level.label);
             this.context.onChange(level.label);
           });
