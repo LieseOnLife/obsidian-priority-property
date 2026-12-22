@@ -94,7 +94,10 @@ export function describeRaw(raw: unknown): string {
     return complete;
   };
   const complete = walk(raw);
-  return complete ? leaves.join(", ") : `${leaves.join(", ")}…`;
+  const text = leaves.join(", ");
+  if (complete && text.length <= DESCRIBE_MAX_CHARS) return text;
+  // Drop half an emoji left at the cut.
+  return `${text.slice(0, DESCRIBE_MAX_CHARS - 1).replace(/[\uD800-\uDBFF]$/, "")}…`;
 }
 
 function describeScalar(raw: unknown): string {

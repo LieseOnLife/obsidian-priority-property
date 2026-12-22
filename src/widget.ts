@@ -90,7 +90,10 @@ function showMismatch(reason: string): void {
   );
 }
 
-/** Renders the pill for `match` into `el` (replacing its contents). */
+/**
+ * Renders the pill for `match` into `el` (replacing its contents). The tooltip repeats the value,
+ * since a narrow Bases cell cuts it off with an ellipsis.
+ */
 export function renderPill(el: HTMLElement, match: PriorityMatch, levels: readonly PriorityLevel[]): void {
   el.empty();
   el.addClass("priority-pill");
@@ -102,14 +105,13 @@ export function renderPill(el: HTMLElement, match: PriorityMatch, levels: readon
       el.style.setProperty("--priority-bg", match.level.color);
       el.style.setProperty("--priority-fg", textColorFor(match.level.color));
       el.setText(match.level.label);
-      el.title = "Priority: click to change";
+      el.title = `Priority: ${match.level.label}. Click to change.`;
       break;
     case "legacy":
       el.setText(`Legacy: ${String(match.value)}`);
-      el.title = "Old true/false priority value. Click to pick a level.";
+      el.title = `Old true/false priority value: ${String(match.value)}. Click to pick a level.`;
       break;
     case "unknown": {
-      // The tooltip repeats the value, since a narrow Bases cell cuts it off with an ellipsis.
       const text = describeRaw(match.raw);
       el.setText(text);
       el.title = `"${text}" doesn't match any of the ${levels.length} priority levels. Click to pick one.`;

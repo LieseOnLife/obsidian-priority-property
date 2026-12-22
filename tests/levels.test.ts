@@ -30,6 +30,16 @@ describe("describeRaw", () => {
     expect(text.length).toBeLessThan(300);
   });
 
+  it("caps one long string at 200 characters, … included", () => {
+    expect(describeRaw("x".repeat(200))).toBe("x".repeat(200));
+    expect(describeRaw("x".repeat(5000))).toBe(`${"x".repeat(199)}…`);
+    expect(describeRaw(["a", "x".repeat(5000)])).toBe(`a, ${"x".repeat(196)}…`);
+  });
+
+  it("doesn't cut an emoji in half", () => {
+    expect(describeRaw(`${"x".repeat(198)}🌸${"x".repeat(50)}`)).toBe(`${"x".repeat(198)}…`);
+  });
+
   it("caps exponential nesting of empty lists", () => {
     let list: unknown[] = [];
     for (let i = 0; i < 40; i++) list = [list, list];
