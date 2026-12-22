@@ -88,12 +88,17 @@ function checkTypeManager(app: App): MetadataTypeManager | string {
   if (!mtm) return "app.metadataTypeManager is missing";
   if (typeof mtm.getTypeInfo !== "function") return "getTypeInfo is not a function";
   if (typeof mtm.trigger !== "function") return "trigger is not a function";
-  const textMismatch = widgetMismatch(app, mtm.registeredTypeWidgets?.text);
-  if (textMismatch) return `the built-in text widget ${textMismatch}`;
-  const probe: Partial<TypeInfo> | undefined = mtm.getTypeInfo.call(mtm as MetadataTypeManager, PROPERTY_NAME, "probe");
-  for (const kind of ["expected", "inferred"] as const) {
-    const mismatch = widgetMismatch(app, probe?.[kind]);
-    if (mismatch) return `getTypeInfo's ${kind} widget ${mismatch}`;
+  // Labels render through the text widget, old true/false values through the checkbox.
+  for (const type of ["text", "checkbox"]) {
+    const mismatch = widgetMismatch(app, mtm.registeredTypeWidgets?.[type]);
+    if (mismatch) return `the built-in ${type} widget ${mismatch}`;
+  }
+  for (const value of ["probe", true]) {
+    const info: Partial<TypeInfo> | undefined = mtm.getTypeInfo.call(mtm as MetadataTypeManager, PROPERTY_NAME, value);
+    for (const kind of ["expected", "inferred"] as const) {
+      const mismatch = widgetMismatch(app, info?.[kind]);
+      if (mismatch) return `getTypeInfo's ${kind} widget for a ${typeof value} ${mismatch}`;
+    }
   }
   return mtm as MetadataTypeManager;
 }
