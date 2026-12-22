@@ -59,47 +59,40 @@ interface PillHost {
   settings: { levels: PriorityLevel[] };
 }
 
-/** Returns which member of a built-in widget differs from the shape our widget copies, or null. */
-function widgetMismatch(widget: Partial<PropertyWidget> | undefined): string | null {
+/** Returns how a built-in widget differs from the shape our widget copies, or null. Throws if the widget does. */
+function widgetMismatch(app: App, widget: Partial<PropertyWidget> | undefined): string | null {
   if (!widget) return "is missing";
   if (typeof widget.type !== "string") return "has no type string";
   if (typeof widget.name !== "function") return "has no name()";
   if (typeof widget.icon !== "string") return "has no icon string";
   if (typeof widget.validate !== "function") return "has no validate()";
   if (typeof widget.render !== "function") return "has no render()";
-  return null;
-}
-
-/** Renders the built-in text widget off-screen, since only its result shows what `render` must return. */
-function rendersFocusable(app: App, text: PropertyWidget): boolean {
+  // Only a rendered result shows what `render` returns. The element is never attached and the callbacks do nothing.
   const context: WidgetContext = { app, key: PROPERTY_NAME, sourcePath: "", onChange: () => {}, blur: () => {} };
-  const rendered = text.render(createDiv(), "", context) as Partial<RenderedWidget> | undefined;
-  return typeof rendered?.focus === "function";
+  const rendered = widget.render(createDiv(), null, context) as Partial<RenderedWidget> | undefined;
+  return typeof rendered?.focus === "function" ? null : "has a render() result without focus()";
 }
 
 /** Returns the manager if its shape matches what the widget needs, or why it doesn't. */
 function findTypeManager(app: App): MetadataTypeManager | string {
+  try {
+    return checkTypeManager(app);
+  } catch (err) {
+    return `checking its property widgets threw ${String(err)}`;
+  }
+}
+
+function checkTypeManager(app: App): MetadataTypeManager | string {
   const mtm = (app as App & { metadataTypeManager?: Partial<MetadataTypeManager> })
     .metadataTypeManager;
   if (!mtm) return "app.metadataTypeManager is missing";
   if (typeof mtm.getTypeInfo !== "function") return "getTypeInfo is not a function";
   if (typeof mtm.trigger !== "function") return "trigger is not a function";
-  const text = mtm.registeredTypeWidgets?.text;
-  const textMismatch = widgetMismatch(text);
+  const textMismatch = widgetMismatch(app, mtm.registeredTypeWidgets?.text);
   if (textMismatch) return `the built-in text widget ${textMismatch}`;
-  try {
-    if (!rendersFocusable(app, text as PropertyWidget)) return "the built-in text widget's render() result has no focus()";
-  } catch (err) {
-    return `the built-in text widget's render() threw: ${String(err)}`;
-  }
-  let probe: Partial<TypeInfo> | undefined;
-  try {
-    probe = mtm.getTypeInfo.call(mtm as MetadataTypeManager, PROPERTY_NAME, "probe");
-  } catch (err) {
-    return `getTypeInfo threw: ${String(err)}`;
-  }
+  const probe: Partial<TypeInfo> | undefined = mtm.getTypeInfo.call(mtm as MetadataTypeManager, PROPERTY_NAME, "probe");
   for (const kind of ["expected", "inferred"] as const) {
-    const mismatch = widgetMismatch(probe?.[kind]);
+    const mismatch = widgetMismatch(app, probe?.[kind]);
     if (mismatch) return `getTypeInfo's ${kind} widget ${mismatch}`;
   }
   return mtm as MetadataTypeManager;
