@@ -59,6 +59,24 @@ interface PillHost {
   settings: { levels: PriorityLevel[] };
 }
 
+/** Returns which member of a built-in widget differs from the shape our widget copies, or null. */
+function widgetMismatch(widget: Partial<PropertyWidget> | undefined): string | null {
+  if (!widget) return "is missing";
+  if (typeof widget.type !== "string") return "has no type string";
+  if (typeof widget.name !== "function") return "has no name()";
+  if (typeof widget.icon !== "string") return "has no icon string";
+  if (typeof widget.validate !== "function") return "has no validate()";
+  if (typeof widget.render !== "function") return "has no render()";
+  return null;
+}
+
+/** Renders the built-in text widget off-screen, since only its result shows what `render` must return. */
+function rendersFocusable(app: App, text: PropertyWidget): boolean {
+  const context: WidgetContext = { app, key: PROPERTY_NAME, sourcePath: "", onChange: () => {}, blur: () => {} };
+  const rendered = text.render(createDiv(), "", context) as Partial<RenderedWidget> | undefined;
+  return typeof rendered?.focus === "function";
+}
+
 /** Returns the manager if its shape matches what the widget needs, or why it doesn't. */
 function findTypeManager(app: App): MetadataTypeManager | string {
   const mtm = (app as App & { metadataTypeManager?: Partial<MetadataTypeManager> })
@@ -67,8 +85,12 @@ function findTypeManager(app: App): MetadataTypeManager | string {
   if (typeof mtm.getTypeInfo !== "function") return "getTypeInfo is not a function";
   if (typeof mtm.trigger !== "function") return "trigger is not a function";
   const text = mtm.registeredTypeWidgets?.text;
-  if (typeof text?.render !== "function" || typeof text.validate !== "function") {
-    return "built-in widgets have an unexpected shape";
+  const textMismatch = widgetMismatch(text);
+  if (textMismatch) return `the built-in text widget ${textMismatch}`;
+  try {
+    if (!rendersFocusable(app, text as PropertyWidget)) return "the built-in text widget's render() result has no focus()";
+  } catch (err) {
+    return `the built-in text widget's render() threw: ${String(err)}`;
   }
   let probe: Partial<TypeInfo> | undefined;
   try {
@@ -76,8 +98,9 @@ function findTypeManager(app: App): MetadataTypeManager | string {
   } catch (err) {
     return `getTypeInfo threw: ${String(err)}`;
   }
-  if (typeof probe?.expected?.render !== "function" || typeof probe.inferred?.render !== "function") {
-    return "getTypeInfo returns an unexpected shape";
+  for (const kind of ["expected", "inferred"] as const) {
+    const mismatch = widgetMismatch(probe?.[kind]);
+    if (mismatch) return `getTypeInfo's ${kind} widget ${mismatch}`;
   }
   return mtm as MetadataTypeManager;
 }
