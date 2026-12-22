@@ -4,10 +4,43 @@ import {
   DEFAULT_LEVELS,
   LIGHT_TEXT,
   contrastRatio,
+  describeRaw,
   matchPriority,
   textColorFor,
 } from "../src/levels";
 import { DEFAULT_SETTINGS, settingsFromData } from "../src/settings";
+
+describe("describeRaw", () => {
+  it("shows a list repeated by a YAML alias in full", () => {
+    const shared = ["2 - High", "3 - Medium"];
+    expect(describeRaw([shared, shared])).toBe("2 - High, 3 - Medium, 2 - High, 3 - Medium");
+  });
+
+  it("shows a list inside itself as …", () => {
+    const loop: unknown[] = ["a"];
+    loop.push(loop);
+    expect(describeRaw(loop)).toBe("a, …");
+  });
+
+  it("caps a list that aliases nest exponentially", () => {
+    let list: unknown[] = ["x", "x"];
+    for (let i = 0; i < 40; i++) list = [list, list];
+    const text = describeRaw(list);
+    expect(text.endsWith("…")).toBe(true);
+    expect(text.length).toBeLessThan(300);
+  });
+
+  it("caps exponential nesting of empty lists", () => {
+    let list: unknown[] = [];
+    for (let i = 0; i < 40; i++) list = [list, list];
+    expect(describeRaw(list)).toBe("…");
+  });
+
+  it("falls back when a value can't be turned into text", () => {
+    const hostile = { toJSON: () => { throw new Error("no"); }, toString: () => { throw new Error("no"); } };
+    expect(describeRaw(hostile)).toBe("(unreadable value)");
+  });
+});
 
 describe("matchPriority", () => {
   it.each(DEFAULT_LEVELS.map((level, index) => [level.label, index] as const))(

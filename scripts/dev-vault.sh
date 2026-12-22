@@ -20,10 +20,10 @@ put() { rm -f "$1" && cat > "$1"; }
 seed_vault() {
   local dir="$1" types="$2"
   local plugin_dir="$dir/.obsidian/plugins/$plugin_id"
-  # Every directory written into must be a real directory (checked parent first, before
-  # creating it), so no write lands outside $state.
+  # Every directory from ~/.local down to the plugin folder must be a real directory (checked
+  # parent first, before creating it), so no write lands outside $state.
   local d
-  for d in "$state" "$dir" "$dir/notes" "$dir/.obsidian" "$dir/.obsidian/plugins" "$plugin_dir"; do
+  for d in "$HOME/.local" "$HOME/.local/state" "$state" "$dir" "$dir/notes" "$dir/.obsidian" "$dir/.obsidian/plugins" "$plugin_dir"; do
     [[ -L "$d" || -e "$d" ]] || mkdir "$d"
     if [[ -L "$d" || ! -d "$d" ]]; then
       echo "dev-vault: $d is not a plain directory; refusing to seed" >&2
@@ -67,7 +67,6 @@ views:
 EOF
 }
 
-mkdir -p "${state%/*}"
 seed_vault "$state/test-vault" '{"status":"text"}'
 seed_vault "$state/test-vault-2" '{"priority":"checkbox","status":"text"}'
 
@@ -93,10 +92,13 @@ if ((${#missing[@]})); then
   exit 1
 fi
 
+# The vault path as a JavaScript string literal, so a quote in $HOME can't break the eval.
+js_path() { jq -n --arg p "$state/$1" '$p'; }
+
 for name in test-vault test-vault-2; do
   open "obsidian://open?path=$state/$name"
   for _ in $(seq 60); do
-    obsidian vault="$name" eval code="app.vault.adapter.basePath === '$state/$name' || null" 2>/dev/null | grep -q true && break
+    obsidian vault="$name" eval code="app.vault.adapter.basePath === $(js_path "$name") || null" 2>/dev/null | grep -q true && break
     sleep 1
   done
 done
@@ -104,7 +106,7 @@ done
 for vault in test-vault test-vault-2; do
   result="$(obsidian vault="$vault" eval code="(async () => {
     // Belt and braces for the name check above: act only inside the scratch vault.
-    if (app.vault.adapter.basePath !== '$state/$vault') throw new Error('not the scratch vault: ' + app.vault.adapter.basePath);
+    if (app.vault.adapter.basePath !== $(js_path "$vault")) throw new Error('not the scratch vault: ' + app.vault.adapter.basePath);
     await app.plugins.setEnable(true);
     // Reload so an already-open vault runs the bundle just built.
     if (app.plugins.enabledPlugins.has('$plugin_id')) await app.plugins.disablePlugin('$plugin_id');

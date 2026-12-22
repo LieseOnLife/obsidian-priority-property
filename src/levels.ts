@@ -64,3 +64,48 @@ export function contrastRatio(a: string, b: string): number {
 export function textColorFor(bg: string): string {
   return contrastRatio(bg, LIGHT_TEXT) >= contrastRatio(bg, DARK_TEXT) ? LIGHT_TEXT : DARK_TEXT;
 }
+
+/** Caps how many list nodes and characters an unknown value expands to, since YAML aliases can nest a list exponentially. */
+const DESCRIBE_MAX_NODES = 200;
+const DESCRIBE_MAX_CHARS = 200;
+
+/** Flattens lists into ", "-joined text. Only a list inside itself shows as "…" (aliases can repeat a list without a cycle). */
+export function describeRaw(raw: unknown): string {
+  const leaves: string[] = [];
+  const path = new Set<unknown[]>();
+  let nodes = 0;
+  let chars = 0;
+  // Returns false once a cap is hit, which stops the whole walk.
+  const walk = (value: unknown): boolean => {
+    if (++nodes > DESCRIBE_MAX_NODES || chars > DESCRIBE_MAX_CHARS) return false;
+    if (!Array.isArray(value)) {
+      const text = describeScalar(value);
+      leaves.push(text);
+      chars += text.length + 2;
+      return true;
+    }
+    if (path.has(value)) {
+      leaves.push("…");
+      return true;
+    }
+    path.add(value);
+    const complete = value.every(walk);
+    path.delete(value);
+    return complete;
+  };
+  const complete = walk(raw);
+  return complete ? leaves.join(", ") : `${leaves.join(", ")}…`;
+}
+
+function describeScalar(raw: unknown): string {
+  if (typeof raw === "string") return raw;
+  try {
+    return JSON.stringify(raw) ?? String(raw);
+  } catch {
+    try {
+      return String(raw);
+    } catch {
+      return "(unreadable value)";
+    }
+  }
+}

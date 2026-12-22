@@ -1,5 +1,5 @@
 import { Menu, Notice, type App } from "obsidian";
-import { matchPriority, textColorFor, type PriorityLevel, type PriorityMatch } from "./levels";
+import { describeRaw, matchPriority, textColorFor, type PriorityLevel, type PriorityMatch } from "./levels";
 import { PROPERTY_NAME } from "./settings";
 
 /**
@@ -80,27 +80,6 @@ function findTypeManager(app: App): MetadataTypeManager | string {
     return "getTypeInfo returns an unexpected shape";
   }
   return mtm as MetadataTypeManager;
-}
-
-/** `path` holds the lists being expanded, so only a real cycle shows as "…" (YAML aliases can repeat a list). */
-function describeRaw(raw: unknown, path = new Set<unknown[]>()): string {
-  if (Array.isArray(raw)) {
-    if (path.has(raw)) return "…";
-    path.add(raw);
-    const text = raw.map((item) => describeRaw(item, path)).join(", ");
-    path.delete(raw);
-    return text;
-  }
-  if (typeof raw === "string") return raw;
-  try {
-    return JSON.stringify(raw) ?? String(raw);
-  } catch {
-    try {
-      return String(raw);
-    } catch {
-      return "(unreadable value)";
-    }
-  }
 }
 
 function showMismatch(reason: string): void {
