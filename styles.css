@@ -1,13 +1,15 @@
 .priority-pill {
-  display: inline-flex;
-  align-items: center;
+  display: inline-block;
+  /* A long raw value wraps inside its cell instead of being cut off at the edge. */
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: anywhere;
   padding: 0.1em 0.7em;
-  border-radius: 999px;
+  border-radius: 0.9em;
   border: 1px solid transparent;
   font-size: var(--font-ui-small);
   font-weight: var(--font-semibold);
   line-height: 1.6;
-  white-space: nowrap;
   cursor: pointer;
   background-color: var(--priority-bg, var(--background-modifier-hover));
   color: var(--priority-fg, var(--text-normal));
@@ -41,4 +43,13 @@
 
 .metadata-property-value > .priority-pill {
   margin: var(--size-2-1) var(--size-4-1);
+  min-width: 0;
+  max-width: calc(100% - 2 * var(--size-4-1));
+}
+
+/* Bases rows have a fixed height, so a long value ends in an ellipsis there instead of wrapping. */
+.bases-table-cell > .priority-pill {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

@@ -108,10 +108,13 @@ export function renderPill(el: HTMLElement, match: PriorityMatch, levels: readon
       el.setText(`Legacy: ${String(match.value)}`);
       el.title = "Old true/false priority value. Click to pick a level.";
       break;
-    case "unknown":
-      el.setText(describeRaw(match.raw));
-      el.title = `Doesn't match any of the ${levels.length} priority levels. Click to pick one.`;
+    case "unknown": {
+      // The tooltip repeats the value, since a narrow Bases cell cuts it off with an ellipsis.
+      const text = describeRaw(match.raw);
+      el.setText(text);
+      el.title = `"${text}" doesn't match any of the ${levels.length} priority levels. Click to pick one.`;
       break;
+    }
     case "empty":
       el.setText("Pick priority");
       el.title = "No priority set. Click to pick a level.";
