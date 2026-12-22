@@ -82,17 +82,24 @@ function findTypeManager(app: App): MetadataTypeManager | string {
   return mtm as MetadataTypeManager;
 }
 
-function describeRaw(raw: unknown, seen = new WeakSet<object>()): string {
+/** `path` holds the lists being expanded, so only a real cycle shows as "…" (YAML aliases can repeat a list). */
+function describeRaw(raw: unknown, path = new Set<unknown[]>()): string {
   if (Array.isArray(raw)) {
-    if (seen.has(raw)) return "…";
-    seen.add(raw);
-    return raw.map((item) => describeRaw(item, seen)).join(", ");
+    if (path.has(raw)) return "…";
+    path.add(raw);
+    const text = raw.map((item) => describeRaw(item, path)).join(", ");
+    path.delete(raw);
+    return text;
   }
   if (typeof raw === "string") return raw;
   try {
     return JSON.stringify(raw) ?? String(raw);
   } catch {
-    return String(raw);
+    try {
+      return String(raw);
+    } catch {
+      return "(unreadable value)";
+    }
   }
 }
 
@@ -139,6 +146,8 @@ class PriorityPill implements RenderedWidget {
   private menu: Menu | null = null;
   /** Bumped whenever an open menu stops being valid; a pick only counts with the token it opened with. */
   private menuToken = 0;
+  /** Set when the widget is uninstalled; a disposed pill never opens a menu or writes. */
+  private disposed = false;
 
   constructor(
     readonly containerEl: HTMLElement,
@@ -192,8 +201,14 @@ class PriorityPill implements RenderedWidget {
     menu?.hide();
   }
 
+  dispose(): void {
+    this.disposed = true;
+    this.closeMenu();
+  }
+
   private openMenu(): void {
     this.closeMenu();
+    if (this.disposed) return;
     const token = this.menuToken;
     const { levels } = this.host.settings;
     const current = matchPriority(this.value, levels);
@@ -215,7 +230,8 @@ class PriorityPill implements RenderedWidget {
           .onClick(() => {
             // The Properties panel's onChange writes to whichever file the leaf shows now, so a
             // menu left open across a file switch, a new value or a levels change must not write.
-            if (token !== this.menuToken || !this.connected) return;
+            if (token !== this.menuToken || this.disposed || !this.connected) return;
+            if (!this.host.settings.levels.some((l) => l.label === label)) return;
             this.setValue(label);
             this.context.onChange(label);
           });
@@ -238,6 +254,12 @@ function track(pill: PriorityPill): void {
 
 function closeAllMenus(): void {
   for (const pill of livePills) pill.closeMenu();
+}
+
+function disposeAll(): void {
+  for (const pill of livePills) pill.dispose();
+  livePills.clear();
+  pruneAt = 64;
 }
 
 /** Closes open pill menus and re-renders every open pill with the current levels; see the module comment. */
@@ -299,6 +321,13 @@ export function installPriorityWidget(host: PillHost): () => void {
     active = false;
     unwrap();
     host.app.workspace.offref(fileOpenRef);
+    // Pills a listener rendered before the throw must not stay clickable.
+    disposeAll();
+    try {
+      mtm.trigger("changed", PROPERTY_NAME);
+    } catch {
+      // The same listener throws again; the disposed pills already ignore clicks.
+    }
     showMismatch(`setup failed: ${String(err)}`);
     return () => {};
   }
@@ -308,9 +337,7 @@ export function installPriorityWidget(host: PillHost): () => void {
     active = false;
     unwrap();
     host.app.workspace.offref(fileOpenRef);
-    closeAllMenus();
-    livePills.clear();
-    pruneAt = 64;
+    disposeAll();
     mtm.trigger("changed", PROPERTY_NAME);
   };
 }
