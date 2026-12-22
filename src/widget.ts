@@ -73,20 +73,36 @@ function widgetMismatch(app: App, widget: Partial<PropertyWidget> | undefined): 
   return typeof rendered?.focus === "function" ? null : "has a render() result without focus()";
 }
 
-/** Returns the manager if its shape matches what the widget needs, or why it doesn't. */
-function findTypeManager(app: App): MetadataTypeManager | string {
+/** Text for anything thrown; `String()` itself throws on a value like `Object.create(null)`. */
+function errorText(err: unknown): string {
   try {
-    return checkTypeManager(app);
-  } catch (err) {
-    return `checking its property widgets threw ${String(err)}`;
+    return String(err);
+  } catch {
+    return "a value with no text form";
   }
 }
 
-function checkTypeManager(app: App): MetadataTypeManager | string {
+interface CheckedManager {
+  mtm: MetadataTypeManager;
+  /** Read from the manager once, during the checks, so no later read can throw or return something unchecked. */
+  getTypeInfo: MetadataTypeManager["getTypeInfo"];
+}
+
+/** Returns the manager if its shape matches what the widget needs, or why it doesn't. */
+function findTypeManager(app: App): CheckedManager | string {
+  try {
+    return checkTypeManager(app);
+  } catch (err) {
+    return `checking its property widgets threw ${errorText(err)}`;
+  }
+}
+
+function checkTypeManager(app: App): CheckedManager | string {
   const mtm = (app as App & { metadataTypeManager?: Partial<MetadataTypeManager> })
     .metadataTypeManager;
   if (!mtm) return "app.metadataTypeManager is missing";
-  if (typeof mtm.getTypeInfo !== "function") return "getTypeInfo is not a function";
+  const { getTypeInfo } = mtm;
+  if (typeof getTypeInfo !== "function") return "getTypeInfo is not a function";
   if (typeof mtm.trigger !== "function") return "trigger is not a function";
   // Labels render through the text widget, old true/false values through the checkbox.
   for (const type of ["text", "checkbox"]) {
@@ -94,13 +110,13 @@ function checkTypeManager(app: App): MetadataTypeManager | string {
     if (mismatch) return `the built-in ${type} widget ${mismatch}`;
   }
   for (const value of ["probe", true]) {
-    const info: Partial<TypeInfo> | undefined = mtm.getTypeInfo.call(mtm as MetadataTypeManager, PROPERTY_NAME, value);
+    const info: Partial<TypeInfo> | undefined = getTypeInfo.call(mtm as MetadataTypeManager, PROPERTY_NAME, value);
     for (const kind of ["expected", "inferred"] as const) {
       const mismatch = widgetMismatch(app, info?.[kind]);
       if (mismatch) return `getTypeInfo's ${kind} widget for a ${typeof value} ${mismatch}`;
     }
   }
-  return mtm as MetadataTypeManager;
+  return { mtm: mtm as MetadataTypeManager, getTypeInfo };
 }
 
 function showMismatch(reason: string): void {
@@ -151,7 +167,7 @@ class PriorityPill implements RenderedWidget {
   private menu: Menu | null = null;
   /** Bumped whenever an open menu stops being valid; a pick only counts with the token it opened with. */
   private menuToken = 0;
-  /** Set when the widget is uninstalled; a disposed pill never opens a menu or writes. */
+  /** Set when the widget is uninstalled; a disposed pill never opens a menu, writes or moves focus. */
   private disposed = false;
 
   constructor(
@@ -175,7 +191,7 @@ class PriorityPill implements RenderedWidget {
       } else if (evt.key === "Escape") {
         evt.preventDefault();
         evt.stopPropagation();
-        context.blur();
+        if (!this.disposed) context.blur();
       }
     });
     this.refresh();
@@ -286,7 +302,7 @@ export function installPriorityWidget(host: PillHost): () => void {
     showMismatch(found);
     return () => {};
   }
-  const mtm = found;
+  const { mtm, getTypeInfo: previous } = found;
 
   const widget: PropertyWidget = {
     type: PRIORITY_TYPE,
@@ -300,8 +316,8 @@ export function installPriorityWidget(host: PillHost): () => void {
     },
   };
 
-  const hadOwn = Object.hasOwn(mtm, "getTypeInfo");
-  const previous = mtm.getTypeInfo;
+  // Descriptors, not reads and assignments: a getter can throw and a setter can ignore the value.
+  const ownBefore = Object.getOwnPropertyDescriptor(mtm, "getTypeInfo");
   let active = true;
   const override = function (this: MetadataTypeManager, ...args: [string, unknown?]): TypeInfo {
     const key: unknown = args[0];
@@ -310,39 +326,35 @@ export function installPriorityWidget(host: PillHost): () => void {
     }
     return previous.apply(this, args);
   };
-  const unwrap = (): void => {
-    // Unwrap only if nobody wrapped us since; otherwise `active` makes ours a pass-through.
-    if (mtm.getTypeInfo !== override) return;
-    if (hadOwn) mtm.getTypeInfo = previous;
-    else delete (mtm as Partial<MetadataTypeManager>).getTypeInfo;
-  };
-
   // A menu opened on the old note must not stay up after switching notes.
   const fileOpenRef = host.app.workspace.on("file-open", closeAllMenus);
+  const uninstall = (): void => {
+    active = false;
+    // Pills first: whatever happens next, none of them may stay clickable.
+    disposeAll();
+    host.app.workspace.offref(fileOpenRef);
+    // Unwrap only if nobody wrapped us since; otherwise `active` makes ours a pass-through.
+    if (Object.getOwnPropertyDescriptor(mtm, "getTypeInfo")?.value !== override) return;
+    if (ownBefore) Object.defineProperty(mtm, "getTypeInfo", ownBefore);
+    else delete (mtm as Partial<MetadataTypeManager>).getTypeInfo;
+  };
   try {
-    mtm.getTypeInfo = override;
+    Object.defineProperty(mtm, "getTypeInfo", { value: override, writable: true, enumerable: true, configurable: true });
     mtm.trigger("changed", PROPERTY_NAME);
   } catch (err) {
-    active = false;
-    unwrap();
-    host.app.workspace.offref(fileOpenRef);
-    // Pills a listener rendered before the throw must not stay clickable.
-    disposeAll();
+    uninstall();
     try {
       mtm.trigger("changed", PROPERTY_NAME);
     } catch {
       // The same listener throws again; the disposed pills already ignore clicks.
     }
-    showMismatch(`setup failed: ${String(err)}`);
+    showMismatch(`setup failed: ${errorText(err)}`);
     return () => {};
   }
 
   return () => {
     if (!active) return;
-    active = false;
-    unwrap();
-    host.app.workspace.offref(fileOpenRef);
-    disposeAll();
+    uninstall();
     mtm.trigger("changed", PROPERTY_NAME);
   };
 }
