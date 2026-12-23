@@ -24,6 +24,11 @@
   max-width: none;
 }
 
+/* The error's length must not widen the controls, or they squeeze the pill. */
+.priority-level-setting .setting-item-error {
+  contain: inline-size;
+}
+
 .priority-pill:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 1px;
