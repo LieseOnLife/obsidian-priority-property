@@ -1,5 +1,6 @@
 import { Plugin } from "obsidian";
 import { DEFAULT_SETTINGS, settingsFromData, type PriorityPropertySettings } from "./settings";
+import { PriorityPropertySettingTab } from "./settings-tab";
 import { installPriorityWidget, refreshWidgets } from "./widget";
 
 export default class PriorityPropertyPlugin extends Plugin {
@@ -8,6 +9,7 @@ export default class PriorityPropertyPlugin extends Plugin {
   override async onload(): Promise<void> {
     await this.loadSettings();
     this.register(installPriorityWidget(this));
+    this.addSettingTab(new PriorityPropertySettingTab(this.app, this));
   }
 
   async loadSettings(): Promise<void> {

@@ -15,6 +15,10 @@
   color: var(--priority-fg, var(--text-normal));
 }
 
+.priority-pill-preview {
+  cursor: default;
+}
+
 .priority-pill:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 1px;
