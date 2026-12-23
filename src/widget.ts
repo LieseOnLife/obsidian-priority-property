@@ -167,23 +167,24 @@ class PriorityPill implements RenderedWidget {
   private menu: Menu | null = null;
   /** Bumped whenever an open menu stops being valid; a pick only counts with the token it opened with. */
   private menuToken = 0;
-  /** Set when the widget is uninstalled; a disposed pill never opens a menu, writes or moves focus. */
-  private disposed = false;
 
   constructor(
     readonly containerEl: HTMLElement,
     private value: unknown,
     private readonly host: PillHost,
     private readonly context: WidgetContext,
+    /** False once the widget is uninstalled; from then on the pill ignores clicks and keys, and never writes. */
+    private readonly installed: () => boolean,
   ) {
     this.pillEl = containerEl.createSpan({ attr: { tabindex: "0", role: "button" } });
     this.pillEl.addEventListener("click", (evt) => {
+      if (!this.installed()) return;
       evt.preventDefault();
       evt.stopPropagation();
       this.openMenu();
     });
     this.pillEl.addEventListener("keydown", (evt) => {
-      if (evt.isComposing) return;
+      if (evt.isComposing || !this.installed()) return;
       if (evt.key === "Enter" || evt.key === " ") {
         evt.preventDefault();
         evt.stopPropagation();
@@ -191,7 +192,7 @@ class PriorityPill implements RenderedWidget {
       } else if (evt.key === "Escape") {
         evt.preventDefault();
         evt.stopPropagation();
-        if (!this.disposed) context.blur();
+        context.blur();
       }
     });
     this.refresh();
@@ -222,14 +223,8 @@ class PriorityPill implements RenderedWidget {
     menu?.hide();
   }
 
-  dispose(): void {
-    this.disposed = true;
-    this.closeMenu();
-  }
-
   private openMenu(): void {
     this.closeMenu();
-    if (this.disposed) return;
     const token = this.menuToken;
     const { levels } = this.host.settings;
     const current = matchPriority(this.value, levels);
@@ -251,7 +246,7 @@ class PriorityPill implements RenderedWidget {
           .onClick(() => {
             // The Properties panel's onChange writes to whichever file the leaf shows now, so a
             // menu left open across a file switch, a new value or a levels change must not write.
-            if (token !== this.menuToken || this.disposed || !this.connected) return;
+            if (token !== this.menuToken || !this.installed() || !this.connected) return;
             if (!this.host.settings.levels.some((l) => l.label === label)) return;
             this.setValue(label);
             this.context.onChange(label);
@@ -277,8 +272,8 @@ function closeAllMenus(): void {
   for (const pill of livePills) pill.closeMenu();
 }
 
-function disposeAll(): void {
-  for (const pill of livePills) pill.dispose();
+function forgetAll(): void {
+  closeAllMenus();
   livePills.clear();
   pruneAt = 64;
 }
@@ -302,7 +297,8 @@ export function installPriorityWidget(host: PillHost): () => void {
     showMismatch(found);
     return () => {};
   }
-  const { mtm, getTypeInfo: previous } = found;
+  const { mtm } = found;
+  let active = true;
 
   const widget: PropertyWidget = {
     type: PRIORITY_TYPE,
@@ -310,7 +306,7 @@ export function installPriorityWidget(host: PillHost): () => void {
     icon: "lucide-flag",
     validate: () => true,
     render: (el, value, context) => {
-      const pill = new PriorityPill(el, value, host, context);
+      const pill = new PriorityPill(el, value, host, context, () => active);
       track(pill);
       return pill;
     },
@@ -318,7 +314,8 @@ export function installPriorityWidget(host: PillHost): () => void {
 
   // Descriptors, not reads and assignments: a getter can throw and a setter can ignore the value.
   const ownBefore = Object.getOwnPropertyDescriptor(mtm, "getTypeInfo");
-  let active = true;
+  // The checks called getTypeInfo, and a method may replace itself on its first call: wrap what is there now.
+  const previous = typeof ownBefore?.value === "function" ? (ownBefore.value as typeof mtm.getTypeInfo) : found.getTypeInfo;
   const override = function (this: MetadataTypeManager, ...args: [string, unknown?]): TypeInfo {
     const key: unknown = args[0];
     if (active && args.length >= 2 && typeof key === "string" && key.toLowerCase() === PROPERTY_NAME) {
@@ -329,24 +326,31 @@ export function installPriorityWidget(host: PillHost): () => void {
   // A menu opened on the old note must not stay up after switching notes.
   const fileOpenRef = host.app.workspace.on("file-open", closeAllMenus);
   const uninstall = (): void => {
+    // This alone kills every pill and makes the override a pass-through; the rest is cleanup.
     active = false;
-    // Pills first: whatever happens next, none of them may stay clickable.
-    disposeAll();
+    // Unwrap only if nobody wrapped us since.
+    if (Object.getOwnPropertyDescriptor(mtm, "getTypeInfo")?.value === override) {
+      try {
+        if (ownBefore) Object.defineProperty(mtm, "getTypeInfo", ownBefore);
+        else delete (mtm as Partial<MetadataTypeManager>).getTypeInfo;
+      } catch {
+        // Someone locked the property since; the inactive override stays.
+      }
+    }
     host.app.workspace.offref(fileOpenRef);
-    // Unwrap only if nobody wrapped us since; otherwise `active` makes ours a pass-through.
-    if (Object.getOwnPropertyDescriptor(mtm, "getTypeInfo")?.value !== override) return;
-    if (ownBefore) Object.defineProperty(mtm, "getTypeInfo", ownBefore);
-    else delete (mtm as Partial<MetadataTypeManager>).getTypeInfo;
+    forgetAll();
   };
   try {
-    Object.defineProperty(mtm, "getTypeInfo", { value: override, writable: true, enumerable: true, configurable: true });
+    // Keeps an existing property's flags: a non-configurable one can still take a new value, but not new flags.
+    const { configurable = true, enumerable = true } = ownBefore ?? {};
+    Object.defineProperty(mtm, "getTypeInfo", { value: override, writable: true, configurable, enumerable });
     mtm.trigger("changed", PROPERTY_NAME);
   } catch (err) {
     uninstall();
     try {
       mtm.trigger("changed", PROPERTY_NAME);
     } catch {
-      // The same listener throws again; the disposed pills already ignore clicks.
+      // The same listener throws again; the drawn pills already ignore clicks.
     }
     showMismatch(`setup failed: ${errorText(err)}`);
     return () => {};
