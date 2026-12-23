@@ -88,6 +88,7 @@ export class PriorityPropertySettingTab extends PluginSettingTab {
   private renderRow(setting: Setting, index: number): void {
     const level = this.draft[index];
     if (!level) return;
+    setting.setClass("priority-level-setting");
     const position = `level ${index + 1}`;
     setting.nameEl.empty();
     const pillEl = setting.nameEl.createSpan();
