@@ -67,3 +67,25 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.priority-migrate-list {
+  max-height: 40vh;
+  margin: var(--size-4-2) 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.priority-migrate-list > li {
+  display: flex;
+  align-items: center;
+  gap: var(--size-4-2);
+  padding: var(--size-2-2) 0;
+  border-bottom: 1px solid var(--background-modifier-border);
+}
+
+.priority-migrate-path {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}

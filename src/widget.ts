@@ -75,7 +75,7 @@ function widgetMismatch(app: App, widget: Partial<PropertyWidget> | undefined): 
 }
 
 /** Text for anything thrown; `String()` itself throws on a value like `Object.create(null)`. */
-function errorText(err: unknown): string {
+export function errorText(err: unknown): string {
   try {
     return String(err);
   } catch {

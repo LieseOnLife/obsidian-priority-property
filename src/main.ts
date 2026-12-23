@@ -1,4 +1,5 @@
 import { Plugin } from "obsidian";
+import { MigrateModal } from "./migrate";
 import { DEFAULT_SETTINGS, settingsFromData, type PriorityPropertySettings } from "./settings";
 import { PriorityPropertySettingTab } from "./settings-tab";
 import { installPriorityWidget, refreshWidgets } from "./widget";
@@ -10,6 +11,11 @@ export default class PriorityPropertyPlugin extends Plugin {
     await this.loadSettings();
     this.register(installPriorityWidget(this));
     this.addSettingTab(new PriorityPropertySettingTab(this.app, this));
+    this.addCommand({
+      id: "migrate-legacy",
+      name: "Migrate true/false priority values",
+      callback: () => new MigrateModal(this.app, this).open(),
+    });
   }
 
   async loadSettings(): Promise<void> {

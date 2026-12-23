@@ -19,7 +19,7 @@ Picking a level writes that exact label as plain text to the note's frontmatter,
 
 Values that aren't one of your labels are shown as they are and never rewritten until you pick a level:
 
-- **Legacy pill** (dashed): an old `true` or `false` checkbox value.
+- **Legacy pill** (dashed): an old `true` or `false` checkbox value. To change them all at once, see [Migrate](#migrate).
 - **Unknown pill** (red outline): anything else, such as `2`, a list, or `2 - high`. Matching is exact, so case and spacing count.
 - **Pick priority**: the property exists but is empty.
 
@@ -31,6 +31,20 @@ Under **Settings → Priority Property** you can rename, recolor, add, delete an
 - Labels can't be blank or repeated. While one is, the row shows an error and the last valid levels stay in use.
 - At least one level always stays.
 - **Reset levels** brings back the six default levels and their pink colors, after asking you to confirm.
+
+## Migrate
+
+If you used `priority` as a checkbox, the command **Migrate true/false priority values** turns those values into levels.
+
+**Back up your vault first: the plugin can't undo a migration.**
+
+1. Run the command. It lists every note whose `priority` is `true` or `false`, with what each value becomes.
+2. Choose what `true` and `false` change to: one of your levels, or removing the property. At first, `true` becomes your second level and `false` is removed.
+3. Press **Migrate**. Nothing changes before that. At the end you see how many notes changed, and which ones were skipped or failed.
+
+Only real `true` and `false` values count, not text such as `"true"`. A note whose value changed after the list opened is skipped and left untouched.
+
+Obsidian rewrites the whole properties block of each note it changes, so YAML comments are lost, and quotes and spacing can change. The other properties keep their values, and the text below them stays as it is. If `priority` was the only property and you remove it, the empty block goes too.
 
 ## Property type
 
