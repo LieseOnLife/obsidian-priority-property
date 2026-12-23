@@ -58,10 +58,20 @@ export function planMigration(
 
 const STALE = new Error("The value changed after the preview");
 
-/** Applies `plan` note by note. A note that changed since is skipped, and one that fails doesn't stop the rest. */
-export async function applyMigration(app: App, plan: MigrationPlan): Promise<MigrationReport> {
+/**
+ * Applies `plan` note by note. A note where any planned value changed since is skipped whole, and one that fails
+ * doesn't stop the rest. Aborting `signal` stops before the next note.
+ */
+export async function applyMigration(app: App, plan: MigrationPlan, signal?: AbortSignal): Promise<MigrationReport> {
   const report: MigrationReport = { changed: [], skipped: [], failed: [] };
-  for (const { path, key, from, to } of plan) {
+  const byPath = new Map<string, MigrationChange[]>();
+  for (const change of plan) {
+    const changes = byPath.get(change.path);
+    if (changes) changes.push(change);
+    else byPath.set(change.path, [change]);
+  }
+  for (const [path, changes] of byPath) {
+    if (signal?.aborted) break;
     const file = app.vault.getFileByPath(path);
     if (!file) {
       report.failed.push({ path, reason: "The note no longer exists." });
@@ -70,9 +80,11 @@ export async function applyMigration(app: App, plan: MigrationPlan): Promise<Mig
     try {
       await app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
         // Returning without a change would still reformat the note's YAML; only throwing leaves the file alone.
-        if (frontmatter[key] !== from) throw STALE;
-        if (to) frontmatter[key] = to.label;
-        else delete frontmatter[key];
+        if (changes.some(({ key, from }) => frontmatter[key] !== from)) throw STALE;
+        for (const { key, to } of changes) {
+          if (to) frontmatter[key] = to.label;
+          else delete frontmatter[key];
+        }
       });
       report.changed.push(path);
     } catch (err) {
@@ -83,12 +95,12 @@ export async function applyMigration(app: App, plan: MigrationPlan): Promise<Mig
   return report;
 }
 
-function findPriorities(app: App): MigrationEntry[] {
+function findLegacy(app: App): MigrationEntry[] {
   return app.vault
     .getMarkdownFiles()
     .flatMap((file) =>
       Object.entries(app.metadataCache.getFileCache(file)?.frontmatter ?? {})
-        .filter(([key]) => key.toLowerCase() === PROPERTY_NAME)
+        .filter(([key, value]) => key.toLowerCase() === PROPERTY_NAME && typeof value === "boolean")
         .map(([key, value]: [string, unknown]) => ({ path: file.path, key, value })),
     )
     .sort((a, b) => a.path.localeCompare(b.path));
@@ -100,13 +112,15 @@ function countNotes(paths: string[]): string {
   return `${count} ${count === 1 ? "note" : "notes"}`;
 }
 
-/** Previews the migration, runs it once confirmed, then shows the report. */
+/** Previews the migration, runs it once confirmed, then shows the report. One instance serves every use, so runs never overlap. */
 export class MigrateModal extends Modal {
   private levels: readonly PriorityLevel[] = [];
   private choice: MigrationChoice = { true: null, false: null };
   private entries: MigrationEntry[] = [];
   private plan: MigrationPlan = [];
+  private isOpen = false;
   private running = false;
+  private readonly unloaded = new AbortController();
 
   constructor(
     app: App,
@@ -120,13 +134,28 @@ export class MigrateModal extends Modal {
   override onOpen(): void {
     this.levels = this.host.settings.levels;
     this.choice = defaultChoice(this.levels);
-    this.entries = findPriorities(this.app).filter(({ value }) => typeof value === "boolean");
+    this.entries = findLegacy(this.app);
     this.showPreview();
   }
 
-  /** Stays open during a run, so its report is always seen and a second run can't start. */
+  override open(): void {
+    if (this.isOpen) return;
+    this.isOpen = true;
+    super.open();
+  }
+
+  /** Stays open during a run, so its report is always seen. */
   override close(): void {
-    if (!this.running) super.close();
+    if (this.running) return;
+    this.isOpen = false;
+    super.close();
+  }
+
+  /** For plugin unload: closes even during a run, which then stops before its next note. */
+  unload(): void {
+    this.unloaded.abort();
+    this.running = false;
+    this.close();
   }
 
   private showPreview(): void {
@@ -193,14 +222,16 @@ export class MigrateModal extends Modal {
     if (this.host.settings.levels !== this.levels) {
       // Settings can be edited in their own window while the preview is open.
       this.onOpen();
-      new Notice("Your priority levels changed, so the preview was reset. Check it, then confirm again.");
+      this.contentEl.querySelector<HTMLElement>("select, button")?.focus();
+      new Notice("Your priority levels changed, so the preview was reset.");
       return;
     }
     this.running = true;
     button.setButtonText("Migrating…");
     for (const el of this.contentEl.querySelectorAll<HTMLSelectElement | HTMLButtonElement>("select, button")) el.disabled = true;
     try {
-      this.showReport(await applyMigration(this.app, this.plan));
+      const report = await applyMigration(this.app, this.plan, this.unloaded.signal);
+      if (!this.unloaded.signal.aborted) this.showReport(report);
     } finally {
       this.running = false;
     }
@@ -209,8 +240,9 @@ export class MigrateModal extends Modal {
   private showReport({ changed, skipped, failed }: MigrationReport): void {
     const { contentEl } = this;
     contentEl.empty();
-    contentEl.createEl("p", {
+    const summaryEl = contentEl.createEl("p", {
       text: `Changed ${countNotes(changed)}, skipped ${skipped.length}, failed ${failed.length}.`,
+      attr: { tabindex: "-1" },
     });
     const list = (intro: string, lines: string[]): void => {
       if (lines.length === 0) return;
@@ -220,6 +252,8 @@ export class MigrateModal extends Modal {
     };
     list("Skipped, because their priority changed after the preview opened:", skipped);
     list("Failed:", failed.map(({ path, reason }) => `${path}: ${reason}`));
-    this.addCloseButton("Close").buttonEl.focus();
+    this.addCloseButton("Close");
+    // The focused button is gone; from here a screen reader reads the result.
+    summaryEl.focus();
   }
 }

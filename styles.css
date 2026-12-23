@@ -89,3 +89,12 @@
   min-width: 0;
   overflow-wrap: anywhere;
 }
+
+/* A long label can't push the note's path out of view. */
+.priority-migrate-list .priority-pill-preview {
+  max-width: 50%;
+}
+
+.priority-migrate p:focus {
+  outline: none;
+}

@@ -57,43 +57,64 @@ describe("planMigration", () => {
 });
 
 describe("applyMigration", () => {
-  it("skips a changed value, reports a failure and still runs the rest", async () => {
-    const notes: Record<string, Record<string, unknown>> = {
-      "changed.md": { priority: "2 - High" },
-      "broken.md": { priority: true },
-      "a.md": { priority: true, status: "open" },
-      "b.md": { priority: false, status: "open" },
-    };
-    const written: string[] = [];
-    const app = {
+  /** An app holding `notes` that, like Obsidian, writes a note unless the callback throws. */
+  const fakeApp = (notes: Record<string, Record<string, unknown>>, onWrite?: () => void): App =>
+    ({
       vault: { getFileByPath: (path: string) => (path in notes ? { path } : null) },
       fileManager: {
-        // Like Obsidian: writes unless the callback throws.
         processFrontMatter: async ({ path }: { path: string }, fn: (frontmatter: unknown) => void) => {
           if (path === "broken.md") throw new Error("bad YAML");
           await Promise.resolve();
-          fn(notes[path]);
-          written.push(path);
+          const draft = { ...notes[path] };
+          fn(draft);
+          notes[path] = draft;
+          onWrite?.();
         },
       },
-    } as unknown as App;
-    const plan: MigrationPlan = ["changed.md", "broken.md", "deleted.md", "a.md", "b.md"].map((path) => ({
-      path,
-      key: "priority",
-      from: path !== "b.md",
-      to: path === "b.md" ? null : highest,
-    }));
+    }) as unknown as App;
+  const change = (path: string, from = true, key = "priority"): MigrationPlan[number] => ({ path, key, from, to: from ? highest : null });
 
-    expect(await applyMigration(app, plan)).toEqual({
+  it("skips changed values, reports failures and still runs the rest", async () => {
+    const notes: Record<string, Record<string, unknown>> = {
+      "label.md": { priority: "2 - High" },
+      "flipped.md": { priority: false },
+      "broken.md": { priority: true },
+      "a.md": { Priority: true, status: "open" },
+      "b.md": { priority: false, status: "open" },
+    };
+    const plan = [change("label.md"), change("flipped.md"), change("broken.md"), change("deleted.md"), change("a.md", true, "Priority"), change("b.md", false)];
+
+    expect(await applyMigration(fakeApp(notes), plan)).toEqual({
       changed: ["a.md", "b.md"],
-      skipped: ["changed.md"],
+      skipped: ["label.md", "flipped.md"],
       failed: [
         { path: "broken.md", reason: "Error: bad YAML" },
         { path: "deleted.md", reason: "The note no longer exists." },
       ],
     });
-    expect(written).toEqual(["a.md", "b.md"]);
-    expect(notes["a.md"]).toEqual({ priority: "1 - Highest", status: "open" });
-    expect(notes["b.md"]).toEqual({ status: "open" });
+    expect(notes).toEqual({
+      "label.md": { priority: "2 - High" },
+      "flipped.md": { priority: false },
+      "broken.md": { priority: true },
+      "a.md": { Priority: "1 - Highest", status: "open" },
+      "b.md": { status: "open" },
+    });
+  });
+
+  it("changes both spellings in one note, or neither when one of them changed", async () => {
+    const notes = { "a.md": { priority: true, Priority: false }, "b.md": { priority: true, Priority: "4 - Low" } };
+    const plan = ["a.md", "b.md"].flatMap((path) => [change(path), change(path, false, "Priority")]);
+
+    expect(await applyMigration(fakeApp(notes), plan)).toEqual({ changed: ["a.md"], skipped: ["b.md"], failed: [] });
+    expect(notes).toEqual({ "a.md": { priority: "1 - Highest" }, "b.md": { priority: true, Priority: "4 - Low" } });
+  });
+
+  it("stops before the next note once aborted", async () => {
+    const notes = { "a.md": { priority: true }, "b.md": { priority: true } };
+    const stop = new AbortController();
+    const report = await applyMigration(fakeApp(notes, () => stop.abort()), [change("a.md"), change("b.md")], stop.signal);
+
+    expect(report.changed).toEqual(["a.md"]);
+    expect(notes["b.md"]).toEqual({ priority: true });
   });
 });

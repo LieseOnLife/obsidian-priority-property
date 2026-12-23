@@ -39,7 +39,7 @@ If you used `priority` as a checkbox, the command **Migrate true/false priority 
 **Back up your vault first: the plugin can't undo a migration.**
 
 1. Run the command. It lists every note whose `priority` is `true` or `false`, with what each value becomes.
-2. Choose what `true` and `false` change to: one of your levels, or removing the property. At first, `true` becomes your second level and `false` is removed.
+2. Choose what `true` and `false` change to: one of your levels, or removing the property. At first, `true` becomes your second level (or your only one) and `false` is removed.
 3. Press **Migrate**. Nothing changes before that. At the end you see how many notes changed, and which ones were skipped or failed.
 
 Only real `true` and `false` values count, not text such as `"true"`. A note whose value changed after the list opened is skipped and left untouched.

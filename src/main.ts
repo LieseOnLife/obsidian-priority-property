@@ -11,10 +11,12 @@ export default class PriorityPropertyPlugin extends Plugin {
     await this.loadSettings();
     this.register(installPriorityWidget(this));
     this.addSettingTab(new PriorityPropertySettingTab(this.app, this));
+    const migrateModal = new MigrateModal(this.app, this);
+    this.register(() => migrateModal.unload());
     this.addCommand({
       id: "migrate-legacy",
       name: "Migrate true/false priority values",
-      callback: () => new MigrateModal(this.app, this).open(),
+      callback: () => migrateModal.open(),
     });
   }
 
