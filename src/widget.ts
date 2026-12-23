@@ -85,7 +85,7 @@ function errorText(err: unknown): string {
 
 interface CheckedManager {
   mtm: MetadataTypeManager;
-  /** Read from the manager once, during the checks, so no later read can throw or return something unchecked. */
+  /** Read at the end of the checks: they call getTypeInfo, and a method may replace itself on its first call. */
   getTypeInfo: MetadataTypeManager["getTypeInfo"];
 }
 
@@ -117,7 +117,9 @@ function checkTypeManager(app: App): CheckedManager | string {
       if (mismatch) return `getTypeInfo's ${kind} widget for a ${typeof value} ${mismatch}`;
     }
   }
-  return { mtm: mtm as MetadataTypeManager, getTypeInfo };
+  const { getTypeInfo: current } = mtm;
+  if (typeof current !== "function") return "getTypeInfo is not a function after a call";
+  return { mtm: mtm as MetadataTypeManager, getTypeInfo: current };
 }
 
 function showMismatch(reason: string): void {
@@ -297,7 +299,7 @@ export function installPriorityWidget(host: PillHost): () => void {
     showMismatch(found);
     return () => {};
   }
-  const { mtm } = found;
+  const { mtm, getTypeInfo: previous } = found;
   let active = true;
 
   const widget: PropertyWidget = {
@@ -314,8 +316,6 @@ export function installPriorityWidget(host: PillHost): () => void {
 
   // Descriptors, not reads and assignments: a getter can throw and a setter can ignore the value.
   const ownBefore = Object.getOwnPropertyDescriptor(mtm, "getTypeInfo");
-  // The checks called getTypeInfo, and a method may replace itself on its first call: wrap what is there now.
-  const previous = typeof ownBefore?.value === "function" ? (ownBefore.value as typeof mtm.getTypeInfo) : found.getTypeInfo;
   const override = function (this: MetadataTypeManager, ...args: [string, unknown?]): TypeInfo {
     const key: unknown = args[0];
     if (active && args.length >= 2 && typeof key === "string" && key.toLowerCase() === PROPERTY_NAME) {
@@ -339,26 +339,24 @@ export function installPriorityWidget(host: PillHost): () => void {
     }
     host.app.workspace.offref(fileOpenRef);
     forgetAll();
-  };
-  try {
-    // Keeps an existing property's flags: a non-configurable one can still take a new value, but not new flags.
-    const { configurable = true, enumerable = true } = ownBefore ?? {};
-    Object.defineProperty(mtm, "getTypeInfo", { value: override, writable: true, configurable, enumerable });
-    mtm.trigger("changed", PROPERTY_NAME);
-  } catch (err) {
-    uninstall();
     try {
       mtm.trigger("changed", PROPERTY_NAME);
     } catch {
-      // The same listener throws again; the drawn pills already ignore clicks.
+      // A listener failed: open rows keep their inactive pills until Obsidian redraws them.
     }
+  };
+  try {
+    // Keeps an existing property's flags: a non-configurable one can still take a new value, but not new flags.
+    const { configurable = true, enumerable = true, writable = true } = ownBefore ?? {};
+    Object.defineProperty(mtm, "getTypeInfo", { value: override, writable, configurable, enumerable });
+    mtm.trigger("changed", PROPERTY_NAME);
+  } catch (err) {
+    uninstall();
     showMismatch(`setup failed: ${errorText(err)}`);
     return () => {};
   }
 
   return () => {
-    if (!active) return;
-    uninstall();
-    mtm.trigger("changed", PROPERTY_NAME);
+    if (active) uninstall();
   };
 }
