@@ -112,13 +112,15 @@ function countNotes(paths: string[]): string {
   return `${count} ${count === 1 ? "note" : "notes"}`;
 }
 
-/** Previews the migration, runs it once confirmed, then shows the report. One instance serves every use, so runs never overlap. */
+/**
+ * Previews the migration, runs it once confirmed, then shows the report. One instance serves every use, so runs
+ * never overlap: opening it while it's open does nothing.
+ */
 export class MigrateModal extends Modal {
   private levels: readonly PriorityLevel[] = [];
   private choice: MigrationChoice = { true: null, false: null };
   private entries: MigrationEntry[] = [];
   private plan: MigrationPlan = [];
-  private isOpen = false;
   private running = false;
   private readonly unloaded = new AbortController();
 
@@ -138,17 +140,15 @@ export class MigrateModal extends Modal {
     this.showPreview();
   }
 
-  override open(): void {
-    if (this.isOpen) return;
-    this.isOpen = true;
-    super.open();
+  override onClose(): void {
+    this.entries = [];
+    this.plan = [];
+    this.contentEl.empty();
   }
 
   /** Stays open during a run, so its report is always seen. */
   override close(): void {
-    if (this.running) return;
-    this.isOpen = false;
-    super.close();
+    if (!this.running) super.close();
   }
 
   /** For plugin unload: closes even during a run, which then stops before its next note. */
