@@ -11,6 +11,7 @@ import {
   newLevel,
   textColorFor,
   validateLevels,
+  type PriorityLevel,
 } from "../src/levels";
 import { DEFAULT_SETTINGS, settingsFromData } from "../src/settings";
 
@@ -156,8 +157,13 @@ describe("levelProblem", () => {
 });
 
 describe("moveLevel", () => {
-  const levels = ["a", "b", "c"].map((label) => ({ label, color: "#123456" }));
-  const order = (from: number, to: number) => moveLevel(levels, from, to).map((level) => level.label).join("");
+  const byLabel: Record<string, PriorityLevel> = {
+    a: { label: "a", color: "#aaaaaa" },
+    b: { label: "b", color: "#bbbbbb" },
+    c: { label: "c", color: "#cccccc" },
+  };
+  const inOrder = (labels: string) => [...labels].map((label) => byLabel[label]);
+  const levels = Object.values(byLabel);
 
   it.each([
     ["up", 1, 0, "bac"],
@@ -168,7 +174,7 @@ describe("moveLevel", () => {
     ["last past the bottom", 2, 3, "abc"],
     ["from out of range", 5, 0, "abc"],
   ])("moves %s", (_name, from, to, expected) => {
-    expect(order(from, to)).toBe(expected);
+    expect(moveLevel(levels, from, to)).toEqual(inOrder(expected));
   });
 
   it("doesn't change its input", () => {
