@@ -1,4 +1,4 @@
-import { Menu, Notice, type App } from "obsidian";
+import { Menu, Notice, type App, type EventRef } from "obsidian";
 import { describeRaw, matchPriority, textColorFor, type PriorityLevel, type PriorityMatch } from "./levels";
 import { PROPERTY_NAME } from "./settings";
 
@@ -314,8 +314,8 @@ export function installPriorityWidget(host: PillHost): () => void {
     },
   };
 
-  // Descriptors, not reads and assignments: a getter can throw and a setter can ignore the value.
-  const ownBefore = Object.getOwnPropertyDescriptor(mtm, "getTypeInfo");
+  let ownBefore: PropertyDescriptor | undefined;
+  let fileOpenRef: EventRef | undefined;
   const override = function (this: MetadataTypeManager, ...args: [string, unknown?]): TypeInfo {
     const key: unknown = args[0];
     if (active && args.length >= 2 && typeof key === "string" && key.toLowerCase() === PROPERTY_NAME) {
@@ -323,8 +323,6 @@ export function installPriorityWidget(host: PillHost): () => void {
     }
     return previous.apply(this, args);
   };
-  // A menu opened on the old note must not stay up after switching notes.
-  const fileOpenRef = host.app.workspace.on("file-open", closeAllMenus);
   const uninstall = (): void => {
     // This alone kills every pill and makes the override a pass-through; the rest is cleanup.
     active = false;
@@ -337,7 +335,7 @@ export function installPriorityWidget(host: PillHost): () => void {
         // Someone locked the property since; the inactive override stays.
       }
     }
-    host.app.workspace.offref(fileOpenRef);
+    if (fileOpenRef) host.app.workspace.offref(fileOpenRef);
     forgetAll();
     try {
       mtm.trigger("changed", PROPERTY_NAME);
@@ -346,12 +344,20 @@ export function installPriorityWidget(host: PillHost): () => void {
     }
   };
   try {
+    // Descriptors, not reads and assignments: a getter can throw and a setter can ignore the value.
+    ownBefore = Object.getOwnPropertyDescriptor(mtm, "getTypeInfo");
+    // A menu opened on the old note must not stay up after switching notes.
+    fileOpenRef = host.app.workspace.on("file-open", closeAllMenus);
     // Keeps an existing property's flags: a non-configurable one can still take a new value, but not new flags.
     const { configurable = true, enumerable = true, writable = true } = ownBefore ?? {};
     Object.defineProperty(mtm, "getTypeInfo", { value: override, writable, configurable, enumerable });
     mtm.trigger("changed", PROPERTY_NAME);
   } catch (err) {
-    uninstall();
+    try {
+      uninstall();
+    } catch {
+      // The pills and the override are already inactive; what's left must not cost the Notice.
+    }
     showMismatch(`setup failed: ${errorText(err)}`);
     return () => {};
   }
