@@ -16,9 +16,9 @@ export default class PriorityPropertyPlugin extends Plugin {
     this.settings = settingsFromData(await this.loadData());
   }
 
-  /** Persists the settings, then repaints every open pill (Properties panels and Bases cells). */
+  /** Repaints every open pill (Properties panels and Bases cells), then persists the settings. */
   async saveSettings(): Promise<void> {
-    await this.saveData(this.settings);
     refreshWidgets();
+    await this.saveData(this.settings);
   }
 }

@@ -1,4 +1,12 @@
-import { ButtonComponent, ConfirmationModal, PluginSettingTab, type App, type Setting, type SettingDefinitionItem } from "obsidian";
+import {
+  ButtonComponent,
+  ConfirmationModal,
+  Notice,
+  PluginSettingTab,
+  type App,
+  type Setting,
+  type SettingDefinitionItem,
+} from "obsidian";
 import {
   DEFAULT_LEVELS,
   levelProblem,
@@ -28,6 +36,8 @@ const copyLevels = (levels: readonly PriorityLevel[]): PriorityLevel[] => levels
 export class PriorityPropertySettingTab extends PluginSettingTab {
   private draft: PriorityLevel[];
   private rows: LevelRow[] = [];
+  /** The last save failed, so `data.json` is behind the plugin's levels. */
+  private unsaved = false;
 
   constructor(
     app: App,
@@ -121,12 +131,18 @@ export class PriorityPropertySettingTab extends PluginSettingTab {
     });
     colorEl.addEventListener("change", () => this.commit());
     const last = this.draft.length - 1;
-    const button = (icon: string, tooltip: string, disabled: boolean, onClick: () => void): HTMLButtonElement =>
-      new ButtonComponent(setting.controlEl)
+    const button = (icon: string, tooltip: string, disabled: boolean, onClick: () => void): HTMLButtonElement => {
+      const { buttonEl } = new ButtonComponent(setting.controlEl)
         .setIcon(icon)
         .setTooltip(tooltip)
         .setDisabled(disabled)
-        .onClick(onClick).buttonEl;
+        .onClick(onClick);
+      // One step per press: at an end, focus moves to the opposite button, and a held Enter would undo the move.
+      buttonEl.addEventListener("keydown", (event) => {
+        if (event.repeat && event.key === "Enter") event.preventDefault();
+      });
+      return buttonEl;
+    };
     this.rows[index] = {
       labelEl,
       buttons: {
@@ -161,7 +177,7 @@ export class PriorityPropertySettingTab extends PluginSettingTab {
   private move(index: number, offset: -1 | 1): void {
     this.draft = moveLevel(this.draft, index, index + offset);
     this.redraw();
-    // Follow the level, so a repeated key press keeps moving it. At an end that button is disabled.
+    // Follow the level, so pressing again keeps moving it. At an end that button is disabled.
     const buttons = this.rows[index + offset]?.buttons;
     if (!buttons) return;
     const [same, other] = offset < 0 ? [buttons.up, buttons.down] : [buttons.down, buttons.up];
@@ -195,8 +211,13 @@ export class PriorityPropertySettingTab extends PluginSettingTab {
   private commit(): void {
     const { settings } = this.host;
     if (validateLevels(this.draft) !== null) return;
-    if (JSON.stringify(this.draft) === JSON.stringify(settings.levels)) return;
+    if (!this.unsaved && JSON.stringify(this.draft) === JSON.stringify(settings.levels)) return;
     settings.levels = copyLevels(this.draft);
-    void this.host.saveSettings();
+    this.unsaved = false;
+    this.host.saveSettings().catch((error: unknown) => {
+      this.unsaved = true;
+      console.error("Priority Property: couldn't save the levels", error);
+      new Notice("Priority Property couldn't save your levels. It tries again at your next change or when you close Settings.");
+    });
   }
 }
