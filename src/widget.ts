@@ -14,9 +14,10 @@ import { PROPERTY_NAME } from "./settings";
  * `assignedWidgets` / `.obsidian/types.json`.
  *
  * Refresh: every rendered pill registers itself in `livePills`. `refreshWidgets()` re-renders
- * each connected pill in place with the current levels and drops detached ones. This is needed
- * because Bases keeps a cell's widget while the widget identity and raw value are unchanged,
- * so re-triggering a render alone would not repaint open cells after a color edit.
+ * each one in place with the current levels. This is needed because Bases keeps a cell's widget
+ * while the widget identity and raw value are unchanged, so re-triggering a render alone would
+ * not repaint open cells after a color edit. Bases also renders cells before attaching them, so
+ * "not in the document" doesn't mean "gone": pills are held weakly and leave with their element.
  */
 export const PRIORITY_TYPE = "priority-level";
 
@@ -258,32 +259,31 @@ class PriorityPill implements RenderedWidget {
   }
 }
 
-const livePills = new Set<PriorityPill>();
-let pruneAt = 64;
+/** A pill lives as long as its element, whose listeners hold it. */
+const livePills = new Set<WeakRef<PriorityPill>>();
+const collected = new FinalizationRegistry<WeakRef<PriorityPill>>((ref) => livePills.delete(ref));
 
 function track(pill: PriorityPill): void {
-  livePills.add(pill);
-  if (livePills.size < pruneAt) return;
-  for (const p of livePills) if (!p.connected) livePills.delete(p);
-  pruneAt = Math.max(64, livePills.size * 2);
+  const ref = new WeakRef(pill);
+  livePills.add(ref);
+  collected.register(pill, ref);
 }
 
 function closeAllMenus(): void {
-  for (const pill of livePills) pill.closeMenu();
+  for (const ref of livePills) ref.deref()?.closeMenu();
 }
 
 function forgetAll(): void {
   closeAllMenus();
   livePills.clear();
-  pruneAt = 64;
 }
 
 /** Closes open pill menus and re-renders every open pill with the current levels; see the module comment. */
 export function refreshWidgets(): void {
-  for (const pill of livePills) {
-    pill.closeMenu();
-    if (pill.connected) pill.refresh();
-    else livePills.delete(pill);
+  for (const ref of livePills) {
+    const pill = ref.deref();
+    pill?.closeMenu();
+    pill?.refresh();
   }
 }
 
