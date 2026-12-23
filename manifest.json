@@ -1,0 +1,10 @@
+{
+  "id": "priority-property",
+  "name": "Priority Property",
+  "version": "0.1.0",
+  "minAppVersion": "1.15.1",
+  "description": "Turns the priority property into a color-coded pill with a dropdown of priority levels.",
+  "author": "Saje Liese",
+  "authorUrl": "https://github.com/LieseOnLife",
+  "isDesktopOnly": false
+}
