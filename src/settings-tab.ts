@@ -1,12 +1,4 @@
-import {
-  ButtonComponent,
-  ConfirmationModal,
-  Notice,
-  PluginSettingTab,
-  type App,
-  type Setting,
-  type SettingDefinitionItem,
-} from "obsidian";
+import { ButtonComponent, ConfirmationModal, PluginSettingTab, type App, type Setting, type SettingDefinitionItem } from "obsidian";
 import {
   DEFAULT_LEVELS,
   levelProblem,
@@ -36,8 +28,6 @@ const copyLevels = (levels: readonly PriorityLevel[]): PriorityLevel[] => levels
 export class PriorityPropertySettingTab extends PluginSettingTab {
   private draft: PriorityLevel[];
   private rows: LevelRow[] = [];
-  /** The last save failed, so `data.json` is behind the plugin's levels. */
-  private unsaved = false;
 
   constructor(
     app: App,
@@ -211,13 +201,8 @@ export class PriorityPropertySettingTab extends PluginSettingTab {
   private commit(): void {
     const { settings } = this.host;
     if (validateLevels(this.draft) !== null) return;
-    if (!this.unsaved && JSON.stringify(this.draft) === JSON.stringify(settings.levels)) return;
+    if (JSON.stringify(this.draft) === JSON.stringify(settings.levels)) return;
     settings.levels = copyLevels(this.draft);
-    this.unsaved = false;
-    this.host.saveSettings().catch((error: unknown) => {
-      this.unsaved = true;
-      console.error("Priority Property: couldn't save the levels", error);
-      new Notice("Priority Property couldn't save your levels. It tries again at your next change or when you close Settings.");
-    });
+    void this.host.saveSettings();
   }
 }
