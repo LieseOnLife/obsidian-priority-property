@@ -5,6 +5,7 @@ import {
   LIGHT_TEXT,
   contrastRatio,
   describeRaw,
+  levelProblem,
   matchPriority,
   moveLevel,
   newLevel,
@@ -146,6 +147,14 @@ describe("validateLevels", () => {
   });
 });
 
+describe("levelProblem", () => {
+  it("reports a duplicate label on both levels that share it, and only on those", () => {
+    const levels = ["Now", "Later", "Now"].map((label) => ({ label, color: "#123456" }));
+    const duplicate = "Another level already has this label.";
+    expect(levels.map((_level, index) => levelProblem(levels, index))).toEqual([duplicate, null, duplicate]);
+  });
+});
+
 describe("moveLevel", () => {
   const levels = ["a", "b", "c"].map((label) => ({ label, color: "#123456" }));
   const order = (from: number, to: number) => moveLevel(levels, from, to).map((level) => level.label).join("");
@@ -175,6 +184,11 @@ describe("newLevel", () => {
     for (let i = 0; i < 3; i++) levels.push(newLevel(levels));
     expect(levels.slice(-3).map((level) => level.label)).toEqual(["New level", "New level 2", "New level 3"]);
     expect(validateLevels(levels)).toBeNull();
+  });
+
+  it("fills a gap in the numbering and takes the last level's color", () => {
+    const levels = [{ label: "New level", color: "#111111" }, { label: "New level 3", color: "#333333" }];
+    expect(newLevel(levels)).toEqual({ label: "New level 2", color: "#333333" });
   });
 });
 
