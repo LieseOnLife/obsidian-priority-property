@@ -61,22 +61,22 @@ A value that isn't one of your labels stays in the note until you pick a level.
 
 ### Sorting
 
-Levels are stored as text, so Bases and Dataview sort them alphabetically, not by their order in the plugin's settings. That order only sets the dropdown, and which level [Migrate](#migrate) suggests for `true`.
+Levels are stored as text, so Bases and Dataview sort them by label: alphabetically, except that Bases compares numbers by their value. The order in the plugin's settings doesn't affect sorting. It only sets the order of the dropdown, and which level [Migrate](#migrate) suggests for `true`.
 
 With the default labels, an ascending sort puts `0 - top` first. If you write your own labels, start each with a number to keep them in order. Without numbers, `High`, `Low` and `Medium` sort in that order.
 
-Numbers of different lengths sort differently in the two: Bases puts `2 - Soon` before `10 - Someday`, and Dataview puts it after. If you use Dataview and have labels numbered 10 or higher, give every number two digits: `01`, `02`, up to `10`.
+So Bases puts `2 - Soon` before `10 - Someday`, and Dataview puts it after. If you use Dataview, give every number as many digits as your highest one: with ten levels, `01`, `02`, up to `10`.
 
 In a Bases table in Obsidian 1.15.1, notes with an empty or missing priority came last in both ascending and descending order. While some notes still have `true` or `false`, the sort can put levels in the wrong order, so [migrate](#migrate) those first.
 
 ## Settings
 
-Under **Settings → Priority Property** you can rename, recolor, add, delete and reorder the levels. Changes save as you make them, for this vault only, and open pills update right away.
+Under **Settings → Priority Property** you can rename, recolor, add, delete and reorder the levels. There's no save button: a new label is saved when you leave its field or press Enter, a color when you finish picking it, and everything else right away. Open pills then update. The levels are for this vault only.
 
 <img src="docs/screenshots/settings.png" width="710" alt="The settings tab. Each of the six levels has a pill, a label field, a color swatch, and buttons to move it up, move it down or delete it. Below are Add level and Reset levels.">
 
 - Renaming or deleting a level doesn't change your notes. A note with the old label keeps it, with a red outline, until you pick a level.
-- Labels can't be blank or repeated. While one is, its row shows an error and the last valid levels stay in use.
+- Labels can't be blank or repeated. While one is, its row shows an error, nothing is saved, and the last valid levels stay in use. Leaving the settings then drops the unsaved changes.
 - You can't delete the last level.
 - If Obsidian can't write the settings file, a message says your changes will be lost on restart. It goes away once a save works.
 - **Reset levels** brings back the six default levels after asking you to confirm.
@@ -91,7 +91,7 @@ If you used `priority` as a checkbox, the command **Migrate true/false priority 
 
 1. Run the command from the command palette. It lists every note whose `priority` is `true` or `false`, with what each value becomes.
 2. Under **Change true to** and **Change false to**, choose a level or **Remove the property**. At first, `true` becomes your second level (or your only one) and `false` is removed.
-3. Press the button that says how many notes will change, such as **Migrate 4 notes**. Nothing changes before that. At the end you see how many notes changed, and which ones were skipped or failed. Keep the plugin on until then: turning it off stops the migration partway, with no report.
+3. Press the button that counts the notes in the list, such as **Migrate 4 notes**. Nothing changes before that. At the end you see how many notes changed, and which ones were skipped or failed. Keep the plugin on until then: turning it off stops the migration partway, with no report.
 
 Only real `true` and `false` values count, not text such as `"true"`. A note whose priority changed after the list opened is skipped. One that was moved or deleted since then is reported as failed, and a different note now in its place is left untouched.
 
