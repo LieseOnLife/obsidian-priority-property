@@ -1,4 +1,4 @@
-import { Plugin } from "obsidian";
+import { Notice, Plugin } from "obsidian";
 import { DEFAULT_SETTINGS, settingsFromData, type PriorityPropertySettings } from "./settings";
 import { PriorityPropertySettingTab } from "./settings-tab";
 import { installPriorityWidget, refreshWidgets } from "./widget";
@@ -16,9 +16,21 @@ export default class PriorityPropertyPlugin extends Plugin {
     this.settings = settingsFromData(await this.loadData());
   }
 
-  /** Persists the settings, then repaints every open pill (Properties panels and Bases cells). */
+  /**
+   * Persists the settings, then repaints every open pill (Properties panels and Bases cells).
+   * Obsidian swallows write errors, so only reading the file back shows whether the save worked.
+   */
   async saveSettings(): Promise<void> {
+    const { levels } = this.settings;
     await this.saveData(this.settings);
     refreshWidgets();
+    const saved: unknown = await this.loadData();
+    // Levels edited meanwhile have their own save, which does its own check.
+    if (levels !== this.settings.levels || JSON.stringify(saved) === JSON.stringify(this.settings)) return;
+    new Notice(
+      "Priority Property couldn't save your levels. They work until Obsidian restarts, then they're lost. " +
+        `Check that ${this.manifest.dir}/data.json can be written and the disk isn't full, then edit a level to save again.`,
+      0,
+    );
   }
 }
