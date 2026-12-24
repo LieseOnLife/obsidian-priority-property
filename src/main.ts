@@ -6,11 +6,15 @@ import { installPriorityWidget, refreshWidgets } from "./widget";
 export default class PriorityPropertyPlugin extends Plugin {
   override settings: PriorityPropertySettings = structuredClone(DEFAULT_SETTINGS);
   private saveWarning: Notice | null = null;
+  private turnedOff = false;
 
   override async onload(): Promise<void> {
     await this.loadSettings();
     this.register(installPriorityWidget(this));
-    this.register(() => this.saveWarning?.hide());
+    this.register(() => {
+      this.turnedOff = true;
+      this.saveWarning?.hide();
+    });
     this.addSettingTab(new PriorityPropertySettingTab(this.app, this));
   }
 
@@ -28,7 +32,8 @@ export default class PriorityPropertyPlugin extends Plugin {
     refreshWidgets();
     const saved: unknown = await this.loadData();
     // Levels edited meanwhile have their own save, which does its own check.
-    if (levels !== this.settings.levels) return;
+    // Once the plugin is off, nothing would ever clear the message.
+    if (this.turnedOff || levels !== this.settings.levels) return;
     this.saveWarning?.hide();
     this.saveWarning = null;
     if (JSON.stringify(saved) === JSON.stringify(this.settings)) return;
