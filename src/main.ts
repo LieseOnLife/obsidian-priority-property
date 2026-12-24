@@ -10,6 +10,7 @@ export default class PriorityPropertyPlugin extends Plugin {
   override async onload(): Promise<void> {
     await this.loadSettings();
     this.register(installPriorityWidget(this));
+    this.register(() => this.saveWarning?.hide());
     this.addSettingTab(new PriorityPropertySettingTab(this.app, this));
   }
 
