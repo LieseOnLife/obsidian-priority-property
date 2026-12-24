@@ -76,6 +76,7 @@ Under **Settings → Priority Property** you can rename, recolor, add, delete an
 - Renaming or deleting a level doesn't change your notes. A note with the old label keeps it, with a red outline, until you pick a level.
 - Labels can't be blank or repeated. While one is, its row shows an error and the last valid levels stay in use.
 - You can't delete the last level.
+- If Obsidian can't write the settings file, a message says your changes will be lost on restart. It goes away once a save works.
 - **Reset levels** brings back the six default levels after asking you to confirm.
 
 ## Migrate
@@ -90,7 +91,7 @@ If you used `priority` as a checkbox, the command **Migrate true/false priority 
 2. Under **Change true to** and **Change false to**, choose a level or **Remove the property**. At first, `true` becomes your second level (or your only one) and `false` is removed.
 3. Press the **Migrate** button. Nothing changes before that. At the end you see how many notes changed, and which ones were skipped or failed. Keep the plugin on until then: turning it off stops the migration partway, with no report.
 
-Only real `true` and `false` values count, not text such as `"true"`. A note whose priority changed after the list opened is skipped.
+Only real `true` and `false` values count, not text such as `"true"`. A note whose priority changed after the list opened is skipped. One that was moved or deleted since then is reported as failed, and a different note now in its place is left untouched.
 
 Obsidian rewrites the whole properties block of each note it changes. YAML comments are lost, and quotes and spacing can change. The other properties keep their values, and the text of the note stays as it is. If `priority` was the only property and you remove it, the empty block goes too.
 
@@ -98,7 +99,6 @@ Obsidian rewrites the whole properties block of each note it changes. YAML comme
 
 - **An Obsidian update can break it.** Obsidian has no official way to change how a property looks, so the plugin relies on Obsidian's internal code. If that code changes, the plugin normally shows a message and leaves you the standard editor. Your notes are plain text either way.
 - **Some places don't show the pill:** the raw YAML in Source mode, and formula or file columns in Bases.
-- **Level changes are lost on restart if Obsidian can't save them**, for example when the disk is full. They work until then, and afterwards the last saved levels come back.
 - **Migrating can't be undone**, and it rewrites the properties block of each note it changes. See [Migrate](#migrate).
 - **It hasn't been tested on mobile.** Obsidian lets you install it there.
 
