@@ -5,6 +5,7 @@ import { installPriorityWidget, refreshWidgets } from "./widget";
 
 export default class PriorityPropertyPlugin extends Plugin {
   override settings: PriorityPropertySettings = structuredClone(DEFAULT_SETTINGS);
+  private saveWarning: Notice | null = null;
 
   override async onload(): Promise<void> {
     await this.loadSettings();
@@ -26,10 +27,13 @@ export default class PriorityPropertyPlugin extends Plugin {
     refreshWidgets();
     const saved: unknown = await this.loadData();
     // Levels edited meanwhile have their own save, which does its own check.
-    if (levels !== this.settings.levels || JSON.stringify(saved) === JSON.stringify(this.settings)) return;
-    new Notice(
+    if (levels !== this.settings.levels) return;
+    this.saveWarning?.hide();
+    this.saveWarning = null;
+    if (JSON.stringify(saved) === JSON.stringify(this.settings)) return;
+    this.saveWarning = new Notice(
       "Priority Property couldn't save your levels. They work until Obsidian restarts, then they're lost. " +
-        `Check that ${this.manifest.dir}/data.json can be written and the disk isn't full, then edit a level to save again.`,
+        `Check that ${this.manifest.dir}/data.json can be read and written and the disk isn't full, then edit a level to save again.`,
       0,
     );
   }
