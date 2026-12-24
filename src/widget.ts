@@ -3,14 +3,14 @@ import { describeRaw, matchPriority, textColorFor, type PriorityLevel, type Prio
 import { PROPERTY_NAME } from "./settings";
 
 /**
- * How the pill gets into Obsidian (internal API, checked against 1.15.1):
+ * How the pill gets into Obsidian (internal API, checked against 1.15.1 and 1.16.2):
  *
  * `app.metadataTypeManager.getTypeInfo(key, value)` picks the widget that renders a property
  * value. Exactly three callers pass a value: the Properties panel row (create + re-render) and
  * the Bases table cell. We override `getTypeInfo` on this app's instance and return our widget
  * only for those value calls on the `priority` key. One-argument calls (type menus, Bases column
  * icons and filters, property suggestions) stay native, and the widget is never added to
- * `registeredTypeWidgets`, so it can't appear in a type menu or be saved by `setType` into
+ * `registeredTypeWidgets`, so it can't appear in a type menu or be saved from one into
  * `assignedWidgets` / `.obsidian/types.json`.
  *
  * Refresh: every rendered pill registers itself in `livePills`. `refreshWidgets()` re-renders
@@ -34,7 +34,18 @@ interface RenderedWidget {
   containerEl: HTMLElement;
   focus(target?: string): void;
   setValue(value: unknown): void;
+  /** Since 1.16. Obsidian calls it on every property when a note closes, so without it a tab can't leave the note. */
+  finishPopoverEdit(): void;
 }
+
+/** Methods of a built-in render result that our pill has, or that only the built-in classes call. */
+const KNOWN_RESULT_METHODS: Partial<Record<keyof RenderedWidget | "constructor" | "onFocus", true>> = {
+  focus: true,
+  setValue: true,
+  finishPopoverEdit: true,
+  constructor: true,
+  onFocus: true,
+};
 
 interface PropertyWidget {
   type: string;
@@ -60,8 +71,8 @@ interface PillHost {
   settings: { levels: PriorityLevel[] };
 }
 
-/** Returns how a built-in widget differs from the shape our widget copies, or null. Throws if the widget does. */
-function widgetMismatch(app: App, widget: Partial<PropertyWidget> | undefined): string | null {
+/** Returns what a built-in widget renders, or how it differs from the shape our widget copies. Throws if the widget does. */
+function checkWidget(app: App, widget: Partial<PropertyWidget> | undefined): Record<string, unknown> | string {
   if (!widget) return "is missing";
   if (typeof widget.type !== "string") return "has no type string";
   if (typeof widget.name !== "function") return "has no name()";
@@ -70,8 +81,25 @@ function widgetMismatch(app: App, widget: Partial<PropertyWidget> | undefined): 
   if (typeof widget.render !== "function") return "has no render()";
   // Only a rendered result shows what `render` returns. The element is never attached and the callbacks do nothing.
   const context: WidgetContext = { app, key: PROPERTY_NAME, sourcePath: "", onChange: () => {}, blur: () => {} };
-  const rendered = widget.render(createDiv(), null, context) as Partial<RenderedWidget> | undefined;
-  return typeof rendered?.focus === "function" ? null : "has a render() result without focus()";
+  const rendered = widget.render(createDiv(), null, context) as unknown as Record<string, unknown> | undefined;
+  return typeof rendered?.focus === "function" ? rendered : "has a render() result without focus()";
+}
+
+/**
+ * A method that both built-in results have and our pill doesn't: Obsidian may call it on every
+ * property, ours included. A method of only one of them can't be called that way.
+ */
+function unknownSharedMethod(text: Record<string, unknown>, checkbox: Record<string, unknown>): string | undefined {
+  for (let owner: object | null = text; owner && owner !== Object.prototype; owner = Object.getPrototypeOf(owner) as object | null) {
+    const found = Object.getOwnPropertyNames(owner).find(
+      (name) =>
+        !Object.hasOwn(KNOWN_RESULT_METHODS, name) &&
+        typeof text[name] === "function" &&
+        typeof checkbox[name] === "function",
+    );
+    if (found !== undefined) return found;
+  }
+  return undefined;
 }
 
 /** Text for anything thrown; `String()` itself throws on a value like `Object.create(null)`. */
@@ -106,15 +134,17 @@ function checkTypeManager(app: App): CheckedManager | string {
   if (typeof getTypeInfo !== "function") return "getTypeInfo is not a function";
   if (typeof mtm.trigger !== "function") return "trigger is not a function";
   // Labels render through the text widget, old true/false values through the checkbox.
-  for (const type of ["text", "checkbox"]) {
-    const mismatch = widgetMismatch(app, mtm.registeredTypeWidgets?.[type]);
-    if (mismatch) return `the built-in ${type} widget ${mismatch}`;
-  }
+  const text = checkWidget(app, mtm.registeredTypeWidgets?.text);
+  if (typeof text === "string") return `the built-in text widget ${text}`;
+  const checkbox = checkWidget(app, mtm.registeredTypeWidgets?.checkbox);
+  if (typeof checkbox === "string") return `the built-in checkbox widget ${checkbox}`;
+  const unknownMethod = unknownSharedMethod(text, checkbox);
+  if (unknownMethod !== undefined) return `the built-in widgets have a new method, ${unknownMethod}()`;
   for (const value of ["probe", true]) {
     const info: Partial<TypeInfo> | undefined = getTypeInfo.call(mtm as MetadataTypeManager, PROPERTY_NAME, value);
     for (const kind of ["expected", "inferred"] as const) {
-      const mismatch = widgetMismatch(app, info?.[kind]);
-      if (mismatch) return `getTypeInfo's ${kind} widget for a ${typeof value} ${mismatch}`;
+      const checked = checkWidget(app, info?.[kind]);
+      if (typeof checked === "string") return `getTypeInfo's ${kind} widget for a ${typeof value} ${checked}`;
     }
   }
   const { getTypeInfo: current } = mtm;
@@ -217,6 +247,10 @@ class PriorityPill implements RenderedWidget {
     this.closeMenu();
     this.value = value;
     this.refresh();
+  }
+
+  finishPopoverEdit(): void {
+    this.closeMenu();
   }
 
   closeMenu(): void {

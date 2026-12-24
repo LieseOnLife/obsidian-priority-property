@@ -99,7 +99,7 @@ Obsidian rewrites the whole properties block of each note it changes. YAML comme
 
 ## Limits
 
-- **An Obsidian update can break it.** Obsidian has no official way to change how a property looks, so the plugin relies on Obsidian's internal code. If that code changes, the plugin normally shows a message and leaves you the standard editor. Your notes are plain text either way.
+- **An Obsidian update can break it.** Obsidian has no official way to change how a property looks, so the plugin relies on Obsidian's internal code. It was tested on Obsidian 1.15.1 and 1.16.2. When it starts, it checks that code. If it finds a change it can't handle, it shows a message and leaves you the standard editor. The check can't catch every change: if properties or notes misbehave after an update, turn the plugin off. Your notes are plain text either way.
 - **Some places don't show the pill:** the raw YAML in Source mode, and formula or file columns in Bases.
 - **Migrating can't be undone**, and it rewrites the properties block of each note it changes. See [Migrate](#migrate).
 - **It hasn't been tested on mobile.** Obsidian lets you install it there.
