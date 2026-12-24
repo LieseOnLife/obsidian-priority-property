@@ -65,7 +65,7 @@ Levels are stored as text, so Bases and Dataview sort them by label: alphabetica
 
 With the default labels, an ascending sort puts `0 - top` first. If you write your own labels, start each with a number to keep them in order. Without numbers, `High`, `Low` and `Medium` sort in that order.
 
-So Bases puts `2 - Soon` before `10 - Someday`, and Dataview puts it after. If you use Dataview, give every number as many digits as your highest one: with ten levels, `01`, `02`, up to `10`.
+When numbers have different lengths, Bases puts `2 - Soon` before `10 - Someday`, and Dataview puts it after. If you use Dataview, give every number as many digits as your highest one: with ten levels, `01`, `02`, up to `10`.
 
 In a Bases table in Obsidian 1.15.1, notes with an empty or missing priority came last in both ascending and descending order. While some notes still have `true` or `false`, the sort can put levels in the wrong order, so [migrate](#migrate) those first.
 
