@@ -10,8 +10,8 @@ You need Obsidian 1.15.1 or later. The plugin isn't in Obsidian's community plug
 
 ### By hand
 
-1. Get `main.js`, `manifest.json` and `styles.css`. Either download them from the latest release, or build them: clone this repository and run `npm ci` and `npm run build` in it (you need [Node.js 26](#development)). The three files are then in the repository folder.
-2. In your vault, create the folder `.obsidian/plugins/priority-property/` and put the three files in it. `.obsidian` is a hidden folder, so your file manager may not show it.
+1. Get `main.js`, `manifest.json` and `styles.css`. Either download them from the latest release, or build them: clone this repository and run `npm ci` and `npm run build` in it (use [Node.js 26](#development)). The three files are then in the repository folder.
+2. Open your vault's configuration folder: `.obsidian`, unless you changed it. It's hidden, so your file manager may not show it. Inside it, create the folder `plugins/priority-property/` and put the three files there.
 3. Restart Obsidian.
 4. Go to **Settings → Community plugins**. Turn on community plugins if they're off, then switch on **Priority Property**.
 
@@ -51,13 +51,13 @@ A Bases table with a `note.priority` column shows the same pills. Picking a leve
 
 ### Values that aren't a level
 
-A value that isn't one of your labels stays in the note until you pick a level.
+Showing a value that isn't one of your labels doesn't change it in the note.
 
 <img src="docs/screenshots/unmatched.png" width="362" alt="Two table rows. One pill says urgent and has a red outline. The other says Legacy: true and has a dashed outline.">
 
-- **Dashed outline**, such as `Legacy: true`: an old `true` or `false` checkbox value. [Migrate](#migrate) changes them all at once.
+- **Dashed outline**, such as `Legacy: true`: an old `true` or `false` checkbox value. See [Migrate](#migrate).
 - **Red outline**: anything else, such as `urgent`, `2` or a list. Labels must match exactly, so `2 - high` isn't `2 - High`.
-- **Pick priority**: the property is empty.
+- **Pick priority**: the note has no priority yet.
 
 ### Sorting
 
@@ -67,23 +67,23 @@ With the default labels, an ascending sort puts `0 - top` first. If you write yo
 
 When numbers have different lengths, Bases puts `2 - Soon` before `10 - Someday`, and Dataview puts it after. If you use Dataview, give every number as many digits as your highest one: with ten levels, `01`, `02`, up to `10`.
 
-In a Bases table in Obsidian 1.15.1, notes with an empty or missing priority came last in both ascending and descending order. While some notes still have `true` or `false`, the sort can put levels in the wrong order, so [migrate](#migrate) those first.
+If some notes in a Bases table still have `true` or `false`, the sort can come out in the wrong order, so [migrate](#migrate) those first. Without them, notes with an empty or missing priority came last in both ascending and descending order in Obsidian 1.15.1.
 
 ## Settings
 
-Under **Settings → Priority Property** you can rename, recolor, add, delete and reorder the levels. There's no save button: a new label is saved when you leave its field or press Enter, a color when you finish picking it, and everything else right away. Open pills then update. The levels are for this vault only.
+Under **Settings → Priority Property** you can rename, recolor, add, delete and reorder the levels. There's no save button: changes save on their own, and open pills update. The levels are for this vault only.
 
 <img src="docs/screenshots/settings.png" width="710" alt="The settings tab. Each of the six levels has a pill, a label field, a color swatch, and buttons to move it up, move it down or delete it. Below are Add level and Reset levels.">
 
-- Renaming or deleting a level doesn't change your notes. A note with the old label keeps it, with a red outline, until you pick a level.
-- Labels can't be blank or repeated. While one is, its row shows an error, nothing is saved, and the last valid levels stay in use. Leaving the settings then drops the unsaved changes.
+- Renaming or deleting a level doesn't change your notes. A note with the old label keeps it, with a red outline.
+- Labels can't be blank or repeated. While one is, its row shows an error and nothing is saved.
 - You can't delete the last level.
-- If Obsidian can't write the settings file, a message says your changes will be lost on restart. It goes away once a save works.
+- If Obsidian can't write the settings file, a message says your changes will be lost on restart.
 - **Reset levels** brings back the six default levels after asking you to confirm.
 
 ## Migrate
 
-If you used `priority` as a checkbox, the command **Migrate true/false priority values** turns those values into levels.
+If you used `priority` as a checkbox, the command **Migrate true/false priority values** turns those values into levels or removes them.
 
 **Back up your vault first: the plugin can't undo a migration.**
 
@@ -93,7 +93,7 @@ If you used `priority` as a checkbox, the command **Migrate true/false priority 
 2. Under **Change true to** and **Change false to**, choose a level or **Remove the property**. At first, `true` becomes your second level (or your only one) and `false` is removed.
 3. Press the button that counts the notes in the list, such as **Migrate 4 notes**. Nothing changes before that. At the end you see how many notes changed, and which ones were skipped or failed. Keep the plugin on until then: turning it off stops the migration partway, with no report.
 
-Only real `true` and `false` values count, not text such as `"true"`. A note whose priority changed after the list opened is skipped. One that was moved or deleted since then is reported as failed, and a different note now in its place is left untouched.
+Only real `true` and `false` values count, not text such as `"true"`. A note whose priority changed after the list opened is left alone, and so is one that was moved or deleted.
 
 Obsidian rewrites the whole properties block of each note it changes. YAML comments are lost, and quotes and spacing can change. The other properties keep their values, and the text of the note stays as it is. If `priority` was the only property and you remove it, the empty block goes too.
 
@@ -108,7 +108,7 @@ The plugin doesn't change the property's type in Obsidian. If you had set it to 
 
 ## Development
 
-You need Node.js 26, the version CI uses.
+Use Node.js 26, the version CI uses.
 
 ```bash
 npm ci
@@ -122,7 +122,7 @@ npm test
 
 `scripts/dev-vault.sh` builds the plugin and opens it in two scratch vaults with sample notes. It needs macOS, `jq` and Obsidian's command line interface (`obsidian`). Each run resets the sample notes and Base, the property types and the list of enabled plugins in both vaults.
 
-The script can only open vaults Obsidian already knows, so the first run stops and prints two folders. In Obsidian, choose **Open another vault**, then **Open folder as vault**, for each folder. Then run the script again.
+The script can only open vaults Obsidian already knows. If it stops and lists folders, open each one in Obsidian with **Open folder as vault**, then run the script again.
 
 ### Cut a release
 
