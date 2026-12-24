@@ -98,7 +98,7 @@ Obsidian rewrites the whole properties block of each note it changes. YAML comme
 
 - **An Obsidian update can break it.** Obsidian has no official way to change how a property looks, so the plugin relies on Obsidian's internal code. If that code changes, the plugin normally shows a message and leaves you the standard editor. Your notes are plain text either way.
 - **Some places don't show the pill:** the raw YAML in Source mode, and formula or file columns in Bases.
-- **A failed settings save gives no message.** The new levels work until you restart Obsidian, then the last saved ones come back.
+- **Level changes are lost on restart if Obsidian can't save them**, for example when the disk is full. They work until then, and afterwards the last saved levels come back.
 - **Migrating can't be undone**, and it rewrites the properties block of each note it changes. See [Migrate](#migrate).
 - **It hasn't been tested on mobile.** Obsidian lets you install it there.
 
