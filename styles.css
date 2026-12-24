@@ -15,6 +15,20 @@
   color: var(--priority-fg, var(--text-normal));
 }
 
+.priority-pill-preview {
+  cursor: default;
+}
+
+/* Obsidian halves the controls' width while a row shows an error, which wraps the buttons. */
+.priority-level-setting.is-invalid .setting-item-control {
+  max-width: none;
+}
+
+/* The error's length must not widen the controls, or they squeeze the pill. */
+.priority-level-setting .setting-item-error {
+  contain: inline-size;
+}
+
 .priority-pill:focus-visible {
   outline: 2px solid var(--interactive-accent);
   outline-offset: 1px;

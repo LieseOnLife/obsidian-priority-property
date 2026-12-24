@@ -5,8 +5,13 @@ import {
   LIGHT_TEXT,
   contrastRatio,
   describeRaw,
+  levelProblem,
   matchPriority,
+  moveLevel,
+  newLevel,
   textColorFor,
+  validateLevels,
+  type PriorityLevel,
 } from "../src/levels";
 import { DEFAULT_SETTINGS, settingsFromData } from "../src/settings";
 
@@ -119,6 +124,77 @@ describe("textColorFor", () => {
     expect(contrastRatio("#777777", LIGHT_TEXT)).toBeLessThan(4.5);
     expect(textColorFor("#777777")).toBe(DARK_TEXT);
     expect(contrastRatio("#777777", DARK_TEXT)).toBeGreaterThanOrEqual(4.5);
+  });
+});
+
+describe("validateLevels", () => {
+  const now = { label: "Now", color: "#123456" };
+
+  it("accepts the defaults, a single level, and labels that differ only in case or spacing", () => {
+    expect(validateLevels(DEFAULT_LEVELS)).toBeNull();
+    expect(validateLevels([now])).toBeNull();
+    expect(validateLevels([now, { ...now, label: "now" }, { ...now, label: "Now " }])).toBeNull();
+  });
+
+  it.each([
+    ["an empty list", [], "Keep at least one level."],
+    ["a blank label", [now, { ...now, label: "" }], "Enter a label."],
+    ["a whitespace-only label", [now, { ...now, label: " \t" }], "Enter a label."],
+    ["a duplicate label", [now, { label: "Now", color: "#abcdef" }], "Another level already has this label."],
+    ["a short color", [{ ...now, color: "#abc" }], "Pick a color."],
+    ["a named color", [{ ...now, color: "pink" }], "Pick a color."],
+  ])("rejects %s", (_name, levels, problem) => {
+    expect(validateLevels(levels)).toBe(problem);
+  });
+});
+
+describe("levelProblem", () => {
+  it("reports a duplicate label on both levels that share it, and only on those", () => {
+    const levels = ["Now", "Later", "Now"].map((label) => ({ label, color: "#123456" }));
+    const duplicate = "Another level already has this label.";
+    expect(levels.map((_level, index) => levelProblem(levels, index))).toEqual([duplicate, null, duplicate]);
+  });
+});
+
+describe("moveLevel", () => {
+  const byLabel: Record<string, PriorityLevel> = {
+    a: { label: "a", color: "#aaaaaa" },
+    b: { label: "b", color: "#bbbbbb" },
+    c: { label: "c", color: "#cccccc" },
+  };
+  const inOrder = (labels: string) => [...labels].map((label) => byLabel[label]);
+  const levels = Object.values(byLabel);
+
+  it.each([
+    ["up", 1, 0, "bac"],
+    ["down", 1, 2, "acb"],
+    ["first to last", 0, 2, "bca"],
+    ["last to first", 2, 0, "cab"],
+    ["first past the top", 0, -1, "abc"],
+    ["last past the bottom", 2, 3, "abc"],
+    ["from out of range", 5, 0, "abc"],
+  ])("moves %s", (_name, from, to, expected) => {
+    expect(moveLevel(levels, from, to)).toEqual(inOrder(expected));
+  });
+
+  it("doesn't change its input", () => {
+    const before = structuredClone(levels);
+    moveLevel(levels, 0, 2);
+    expect(levels).toEqual(before);
+  });
+});
+
+describe("newLevel", () => {
+  it("picks the first free label, so the longer list stays valid", () => {
+    const levels = [...DEFAULT_LEVELS];
+    for (let i = 0; i < 3; i++) levels.push(newLevel(levels));
+    expect(levels.slice(-3).map((level) => level.label)).toEqual(["New level", "New level 2", "New level 3"]);
+    expect(validateLevels(levels)).toBeNull();
+  });
+
+  it("fills a gap in the numbering and takes the last level's color", () => {
+    const levels = [{ label: "New level", color: "#111111" }, { label: "New level 3", color: "#333333" }];
+    expect(newLevel(levels)).toEqual({ label: "New level 2", color: "#333333" });
   });
 });
 

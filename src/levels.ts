@@ -46,6 +46,42 @@ export function isPriorityLevel(value: unknown): value is PriorityLevel {
   return typeof label === "string" && label !== "" && typeof color === "string" && HEX_COLOR.test(color);
 }
 
+/** Why the level at `index` can't be saved as part of `levels`, or null. Labels are compared exactly, like `matchPriority` does. */
+export function levelProblem(levels: readonly PriorityLevel[], index: number): string | null {
+  const level = levels[index];
+  if (!level) return "There is no such level.";
+  if (level.label.trim() === "") return "Enter a label.";
+  if (levels.some((other, i) => i !== index && other.label === level.label)) return "Another level already has this label.";
+  if (!HEX_COLOR.test(level.color)) return "Pick a color.";
+  return null;
+}
+
+/** The first reason `levels` can't be saved, or null if the list is valid. */
+export function validateLevels(levels: readonly PriorityLevel[]): string | null {
+  if (levels.length === 0) return "Keep at least one level.";
+  for (let index = 0; index < levels.length; index++) {
+    const problem = levelProblem(levels, index);
+    if (problem !== null) return problem;
+  }
+  return null;
+}
+
+/** A copy of `levels` with the level at `from` moved to `to`; an unchanged copy if either is out of range. */
+export function moveLevel(levels: readonly PriorityLevel[], from: number, to: number): PriorityLevel[] {
+  const moved = [...levels];
+  if (!(from in moved) || !(to in moved)) return moved;
+  moved.splice(to, 0, ...moved.splice(from, 1));
+  return moved;
+}
+
+/** A level to append to `levels`: "New level", or "New level 2" and up if taken, in the last level's color. */
+export function newLevel(levels: readonly PriorityLevel[]): PriorityLevel {
+  const taken = new Set(levels.map((level) => level.label));
+  let label = "New level";
+  for (let n = 2; taken.has(label); n++) label = `New level ${n}`;
+  return { label, color: levels.at(-1)?.color ?? "#f8bbd0" };
+}
+
 /** WCAG 2 relative luminance of a `#rrggbb` color. */
 export function luminance(hex: string): number {
   const channel = (offset: number): number => {
