@@ -43,7 +43,7 @@ If you used `priority` as a checkbox, the command **Migrate true/false priority 
 2. Choose what `true` and `false` change to: one of your levels, or removing the property. At first, `true` becomes your second level (or your only one) and `false` is removed.
 3. Press **Migrate**. Nothing changes before that. At the end you see how many notes changed, and which ones were skipped or failed.
 
-Only real `true` and `false` values count, not text such as `"true"`. A note whose value changed after the list opened is skipped and left untouched.
+Only real `true` and `false` values count, not text such as `"true"`. A note whose value changed after the list opened is skipped and left untouched. One that was moved or deleted is reported as failed, and a different note now in its place is left untouched too.
 
 Obsidian rewrites the whole properties block of each note it changes, so YAML comments are lost, and quotes and spacing can change. The other properties keep their values, and the text below them stays as it is. If `priority` was the only property and you remove it, the empty block goes too.
 

@@ -1,4 +1,4 @@
-import { ButtonComponent, Modal, Notice, Setting, type App } from "obsidian";
+import { ButtonComponent, Modal, Notice, Setting, type App, type TFile } from "obsidian";
 import { matchPriority, type PriorityLevel } from "./levels";
 import { PROPERTY_NAME, type PriorityPropertySettings } from "./settings";
 import { errorText, renderPill } from "./widget";
@@ -10,6 +10,8 @@ export interface MigrationChoice {
 }
 
 export interface MigrationEntry {
+  file: TFile;
+  /** Where the preview shows the note; `file.path` changes when it's moved. */
   path: string;
   /** The key as the note spells it, e.g. `Priority`. */
   key: string;
@@ -17,6 +19,7 @@ export interface MigrationEntry {
 }
 
 export interface MigrationChange {
+  file: TFile;
   path: string;
   key: string;
   from: boolean;
@@ -51,34 +54,37 @@ export function planMigration(
     return match.level;
   };
   const to = { true: target(choice.true), false: target(choice.false) };
-  return entries.flatMap(({ path, key, value }) =>
-    typeof value === "boolean" ? [{ path, key, from: value, to: value ? to.true : to.false }] : [],
+  return entries.flatMap(({ file, path, key, value }) =>
+    typeof value === "boolean" ? [{ file, path, key, from: value, to: value ? to.true : to.false }] : [],
   );
 }
 
 const STALE = new Error("The value changed after the preview");
+const GONE = new Error("The note was moved or deleted after the preview opened.");
 
 /**
  * Applies `plan` note by note. A note where any planned value changed since is skipped whole, and one that fails
- * doesn't stop the rest. Aborting `signal` stops before the next note.
+ * doesn't stop the rest. Another note that took a planned path is never written. Aborting `signal` stops before the
+ * next note.
  */
 export async function applyMigration(app: App, plan: MigrationPlan, signal?: AbortSignal): Promise<MigrationReport> {
   const report: MigrationReport = { changed: [], skipped: [], failed: [] };
-  const byPath = new Map<string, MigrationChange[]>();
+  const byPath = new Map<string, { file: TFile; changes: MigrationChange[] }>();
   for (const change of plan) {
-    const changes = byPath.get(change.path);
-    if (changes) changes.push(change);
-    else byPath.set(change.path, [change]);
+    const note = byPath.get(change.path);
+    if (note) note.changes.push(change);
+    else byPath.set(change.path, { file: change.file, changes: [change] });
   }
-  for (const [path, changes] of byPath) {
+  for (const [path, { file, changes }] of byPath) {
     if (signal?.aborted) break;
-    const file = app.vault.getFileByPath(path);
-    if (!file) {
-      report.failed.push({ path, reason: "The note no longer exists." });
-      continue;
-    }
+    const checkFile = (): void => {
+      if (app.vault.getFileByPath(path) !== file) throw GONE;
+    };
     try {
+      checkFile();
       await app.fileManager.processFrontMatter(file, (frontmatter: Record<string, unknown>) => {
+        // The update reads the note first, which leaves time for another one to take its path.
+        checkFile();
         // Returning without a change would still reformat the note's YAML; only throwing leaves the file alone.
         if (changes.some(({ key, from }) => frontmatter[key] !== from)) throw STALE;
         for (const { key, to } of changes) {
@@ -89,7 +95,7 @@ export async function applyMigration(app: App, plan: MigrationPlan, signal?: Abo
       report.changed.push(path);
     } catch (err) {
       if (err === STALE) report.skipped.push(path);
-      else report.failed.push({ path, reason: errorText(err) });
+      else report.failed.push({ path, reason: err === GONE ? GONE.message : errorText(err) });
     }
   }
   return report;
@@ -101,7 +107,7 @@ function findLegacy(app: App): MigrationEntry[] {
     .flatMap((file) =>
       Object.entries(app.metadataCache.getFileCache(file)?.frontmatter ?? {})
         .filter(([key, value]) => key.toLowerCase() === PROPERTY_NAME && typeof value === "boolean")
-        .map(([key, value]: [string, unknown]) => ({ path: file.path, key, value })),
+        .map(([key, value]: [string, unknown]) => ({ file, path: file.path, key, value })),
     )
     .sort((a, b) => a.path.localeCompare(b.path));
 }

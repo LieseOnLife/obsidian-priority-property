@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import type { App } from "obsidian";
+import type { App, TFile } from "obsidian";
 import { DEFAULT_LEVELS } from "../src/levels";
 import { applyMigration, defaultChoice, planMigration, type MigrationPlan } from "../src/migrate";
 
@@ -7,10 +7,14 @@ import { applyMigration, defaultChoice, planMigration, type MigrationPlan } from
 vi.mock("obsidian", () => ({ ButtonComponent: class {}, Menu: class {}, Modal: class {}, Notice: class {}, Setting: class {} }));
 
 const [top, highest] = DEFAULT_LEVELS as [(typeof DEFAULT_LEVELS)[0], (typeof DEFAULT_LEVELS)[0]];
+const files: Record<string, TFile> = {};
+/** The same object for a path every time, like Obsidian's. */
+const fileAt = (path: string): TFile => (files[path] ??= { path } as TFile);
+const at = (path: string): { file: TFile; path: string } => ({ file: fileAt(path), path });
 const legacy = [
-  { path: "a.md", key: "priority", value: true },
-  { path: "b.md", key: "priority", value: false },
-  { path: "c.md", key: "Priority", value: true },
+  { ...at("a.md"), key: "priority", value: true },
+  { ...at("b.md"), key: "priority", value: false },
+  { ...at("c.md"), key: "Priority", value: true },
 ];
 
 describe("defaultChoice", () => {
@@ -26,9 +30,9 @@ describe("defaultChoice", () => {
 describe("planMigration", () => {
   it("maps true and false to their own choice and keeps the key's spelling", () => {
     expect(planMigration(legacy, { true: "1 - Highest", false: "0 - top" }, DEFAULT_LEVELS)).toEqual([
-      { path: "a.md", key: "priority", from: true, to: highest },
-      { path: "b.md", key: "priority", from: false, to: top },
-      { path: "c.md", key: "Priority", from: true, to: highest },
+      { ...at("a.md"), key: "priority", from: true, to: highest },
+      { ...at("b.md"), key: "priority", from: false, to: top },
+      { ...at("c.md"), key: "Priority", from: true, to: highest },
     ]);
   });
 
@@ -36,15 +40,15 @@ describe("planMigration", () => {
     "changes false to %s",
     (label, to) => {
       expect(planMigration(legacy, { true: null, false: label }, DEFAULT_LEVELS)).toEqual([
-        { path: "a.md", key: "priority", from: true, to: null },
-        { path: "b.md", key: "priority", from: false, to },
-        { path: "c.md", key: "Priority", from: true, to: null },
+        { ...at("a.md"), key: "priority", from: true, to: null },
+        { ...at("b.md"), key: "priority", from: false, to },
+        { ...at("c.md"), key: "Priority", from: true, to: null },
       ]);
     },
   );
 
   it.each([["2 - High"], ["true"], ["false"], [1], [0], [null], [undefined], [""], [[true]], [[]]])("leaves %j alone", (value) => {
-    expect(planMigration([{ path: "a.md", key: "priority", value }], defaultChoice(DEFAULT_LEVELS), DEFAULT_LEVELS)).toEqual([]);
+    expect(planMigration([{ ...at("a.md"), key: "priority", value }], defaultChoice(DEFAULT_LEVELS), DEFAULT_LEVELS)).toEqual([]);
   });
 
   it("is empty without entries", () => {
@@ -60,7 +64,7 @@ describe("applyMigration", () => {
   /** An app holding `notes` that, like Obsidian, writes a note unless the callback throws. */
   const fakeApp = (notes: Record<string, Record<string, unknown>>, onWrite?: () => void): App =>
     ({
-      vault: { getFileByPath: (path: string) => (path in notes ? { path } : null) },
+      vault: { getFileByPath: (path: string) => (path in notes ? fileAt(path) : null) },
       fileManager: {
         processFrontMatter: async ({ path }: { path: string }, fn: (frontmatter: unknown) => void) => {
           if (path === "broken.md") throw new Error("bad YAML");
@@ -72,7 +76,7 @@ describe("applyMigration", () => {
         },
       },
     }) as unknown as App;
-  const change = (path: string, from = true, key = "priority"): MigrationPlan[number] => ({ path, key, from, to: from ? highest : null });
+  const change = (path: string, from = true, key = "priority"): MigrationPlan[number] => ({ ...at(path), key, from, to: from ? highest : null });
 
   it("skips changed values, reports failures and still runs the rest", async () => {
     const notes: Record<string, Record<string, unknown>> = {
@@ -89,7 +93,7 @@ describe("applyMigration", () => {
       skipped: ["label.md", "flipped.md"],
       failed: [
         { path: "broken.md", reason: "Error: bad YAML" },
-        { path: "deleted.md", reason: "The note no longer exists." },
+        { path: "deleted.md", reason: "The note was moved or deleted after the preview opened." },
       ],
     });
     expect(notes).toEqual({
@@ -107,6 +111,23 @@ describe("applyMigration", () => {
 
     expect(await applyMigration(fakeApp(notes), plan)).toEqual({ changed: ["a.md"], skipped: ["b.md"], failed: [] });
     expect(notes).toEqual({ "a.md": { priority: "1 - Highest" }, "b.md": { priority: true, Priority: "4 - Low" } });
+  });
+
+  it.each([
+    ["before the run", 0],
+    ["while its update was reading", 1],
+  ])("leaves another note alone that took a planned path %s", async (_, checksBefore) => {
+    const notes = { "a.md": { priority: true }, "b.md": { priority: true } };
+    const app = fakeApp(notes);
+    let checks = 0;
+    app.vault.getFileByPath = (path) => (path === "a.md" && checks++ >= checksBefore ? ({ path } as TFile) : fileAt(path));
+
+    expect(await applyMigration(app, [change("a.md"), change("b.md")])).toEqual({
+      changed: ["b.md"],
+      skipped: [],
+      failed: [{ path: "a.md", reason: "The note was moved or deleted after the preview opened." }],
+    });
+    expect(notes).toEqual({ "a.md": { priority: true }, "b.md": { priority: "1 - Highest" } });
   });
 
   it("stops before the next note once aborted", async () => {
