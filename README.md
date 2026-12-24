@@ -61,7 +61,7 @@ Showing a value that isn't one of your labels doesn't change it in the note.
 
 ### Sorting
 
-Levels are stored as text, so Bases and Dataview sort them by label: alphabetically, except that Bases compares numbers by their value. The order in the plugin's settings doesn't affect sorting. It only sets the order of the dropdown, and which level [Migrate](#migrate) suggests for `true`.
+Levels are stored as text, so Bases and Dataview sort them by label: alphabetically, except that Bases compares numbers by their value. The order in the plugin's settings doesn't affect sorting. It sets the order of the dropdown, and which level [Migrate](#migrate) suggests for `true`.
 
 With the default labels, an ascending sort puts `0 - top` first. If you write your own labels, start each with a number to keep them in order. Without numbers, `High`, `Low` and `Medium` sort in that order.
 
@@ -75,7 +75,7 @@ Under **Settings → Priority Property** you can rename, recolor, add, delete an
 
 <img src="docs/screenshots/settings.png" width="710" alt="The settings tab. Each of the six levels has a pill, a label field, a color swatch, and buttons to move it up, move it down or delete it. Below are Add level and Reset levels.">
 
-- Renaming or deleting a level doesn't change your notes. A note with the old label keeps it, with a red outline.
+- Renaming or deleting a level doesn't change your notes. They keep the old label, which gets a red outline while no level matches it.
 - Labels can't be blank or repeated. While one is, its row shows an error and nothing is saved.
 - You can't delete the last level.
 - If Obsidian can't write the settings file, a message says your changes will be lost on restart.
@@ -93,7 +93,7 @@ If you used `priority` as a checkbox, the command **Migrate true/false priority 
 2. Under **Change true to** and **Change false to**, choose a level or **Remove the property**. At first, `true` becomes your second level (or your only one) and `false` is removed.
 3. Press the button that counts the notes in the list, such as **Migrate 4 notes**. Nothing changes before that. At the end you see how many notes changed, and which ones were skipped or failed. Keep the plugin on until then: turning it off stops the migration partway, with no report.
 
-Only real `true` and `false` values count, not text such as `"true"`. A note whose priority changed after the list opened is left alone, and so is one that was moved or deleted.
+Only real `true` and `false` values count, not text such as `"true"`. A note is left alone if its priority no longer matches the list, or if it was moved or deleted.
 
 Obsidian rewrites the whole properties block of each note it changes. YAML comments are lost, and quotes and spacing can change. The other properties keep their values, and the text of the note stays as it is. If `priority` was the only property and you remove it, the empty block goes too.
 
