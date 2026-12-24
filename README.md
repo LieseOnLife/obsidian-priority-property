@@ -6,11 +6,11 @@ An Obsidian plugin that shows a note's `priority` property as a colored pill. Cl
 
 ## Install
 
-You need Obsidian 1.15.1 or later. The plugin isn't in Obsidian's community plugin list, so install it by hand or with BRAT. Both ways need a published release. If the [Releases page](https://github.com/LieseOnLife/obsidian-priority-property/releases) is empty, [build the plugin](#development) and use the three files from the repository folder in the steps for installing by hand.
+You need Obsidian 1.15.1 or later. The plugin isn't in Obsidian's community plugin list, so install it by hand or with BRAT. BRAT needs a published release. If the [Releases page](https://github.com/LieseOnLife/obsidian-priority-property/releases) is empty, build the plugin and install it by hand.
 
 ### By hand
 
-1. Download `main.js`, `manifest.json` and `styles.css` from the latest release.
+1. Get `main.js`, `manifest.json` and `styles.css`. Either download them from the latest release, or build them: clone this repository and run `npm ci` and `npm run build` in it (you need [Node.js 26](#development)). The three files are then in the repository folder.
 2. In your vault, create the folder `.obsidian/plugins/priority-property/` and put the three files in it. `.obsidian` is a hidden folder, so your file manager may not show it.
 3. Restart Obsidian.
 4. Go to **Settings → Community plugins**. Turn on community plugins if they're off, then switch on **Priority Property**.
@@ -63,7 +63,9 @@ A value that isn't one of your labels stays in the note until you pick a level.
 
 Levels are stored as text, so Bases and Dataview sort them alphabetically, not by their order in the plugin's settings. That order only sets the dropdown, and which level [Migrate](#migrate) suggests for `true`.
 
-With the default labels, an ascending sort puts `0 - top` first. If you write your own labels, start each with a number to keep them in order. Without numbers, `High`, `Low` and `Medium` sort in that order. For ten or more levels, use two digits: `01`, `02`, up to `10`.
+With the default labels, an ascending sort puts `0 - top` first. If you write your own labels, start each with a number to keep them in order. Without numbers, `High`, `Low` and `Medium` sort in that order.
+
+Numbers of different lengths sort differently in the two: Bases puts `2 - Soon` before `10 - Someday`, and Dataview puts it after. If you use Dataview and have labels numbered 10 or higher, give every number two digits: `01`, `02`, up to `10`.
 
 In a Bases table in Obsidian 1.15.1, notes with an empty or missing priority came last in both ascending and descending order. While some notes still have `true` or `false`, the sort can put levels in the wrong order, so [migrate](#migrate) those first.
 
@@ -89,7 +91,7 @@ If you used `priority` as a checkbox, the command **Migrate true/false priority 
 
 1. Run the command from the command palette. It lists every note whose `priority` is `true` or `false`, with what each value becomes.
 2. Under **Change true to** and **Change false to**, choose a level or **Remove the property**. At first, `true` becomes your second level (or your only one) and `false` is removed.
-3. Press the **Migrate** button. Nothing changes before that. At the end you see how many notes changed, and which ones were skipped or failed. Keep the plugin on until then: turning it off stops the migration partway, with no report.
+3. Press the button that says how many notes will change, such as **Migrate 4 notes**. Nothing changes before that. At the end you see how many notes changed, and which ones were skipped or failed. Keep the plugin on until then: turning it off stops the migration partway, with no report.
 
 Only real `true` and `false` values count, not text such as `"true"`. A note whose priority changed after the list opened is skipped. One that was moved or deleted since then is reported as failed, and a different note now in its place is left untouched.
 
