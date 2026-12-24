@@ -14,6 +14,7 @@ export default class PriorityPropertyPlugin extends Plugin {
     this.register(() => {
       this.turnedOff = true;
       this.saveWarning?.hide();
+      this.saveWarning = null;
     });
     this.addSettingTab(new PriorityPropertySettingTab(this.app, this));
   }
@@ -49,8 +50,9 @@ export default class PriorityPropertyPlugin extends Plugin {
       0,
     );
     this.saveWarning = warning;
+    if (shownIn === window) return;
     // By then Obsidian has made the main window active again, so the next Notice shows there.
-    this.registerDomEvent(shownIn, "pagehide", () => {
+    shownIn.addEventListener("pagehide", () => {
       if (this.saveWarning === warning) this.showSaveWarning();
     });
   }
