@@ -30,6 +30,7 @@ Under **Settings → Priority Property** you can rename, recolor, add, delete an
 - Renaming or deleting a level doesn't change your notes. A note with the old label keeps it and shows it as an unknown pill until you pick a level.
 - Labels can't be blank or repeated. While one is, the row shows an error and the last valid levels stay in use.
 - At least one level always stays.
+- If Obsidian can't write the settings file, a message says your changes will be lost on restart. It goes away once a save works.
 - **Reset levels** brings back the six default levels and their pink colors, after asking you to confirm.
 
 ## Migrate
