@@ -39,11 +39,10 @@ interface RenderedWidget {
 }
 
 /** Methods of a built-in render result that our pill has, or that only the built-in classes call. */
-const KNOWN_RESULT_METHODS: Partial<Record<keyof RenderedWidget | "constructor" | "onFocus", true>> = {
+const KNOWN_RESULT_METHODS: Partial<Record<keyof RenderedWidget | "onFocus", true>> = {
   focus: true,
   setValue: true,
   finishPopoverEdit: true,
-  constructor: true,
   onFocus: true,
 };
 
@@ -94,6 +93,7 @@ function unknownSharedMethod(text: Record<string, unknown>, checkbox: Record<str
     const found = Object.getOwnPropertyNames(owner).find(
       (name) =>
         !Object.hasOwn(KNOWN_RESULT_METHODS, name) &&
+        !(name in Object.prototype) &&
         typeof text[name] === "function" &&
         typeof checkbox[name] === "function",
     );
