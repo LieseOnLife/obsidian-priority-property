@@ -61,18 +61,19 @@ describe("planMigration", () => {
 });
 
 describe("applyMigration", () => {
-  /** An app holding `notes` that, like Obsidian, writes a note unless the callback throws. */
-  const fakeApp = (notes: Record<string, Record<string, unknown>>, onWrite?: () => void): App =>
+  /** An app holding `notes` that, like Obsidian, reads a note first and writes it unless the callback throws. */
+  const fakeApp = (notes: Record<string, Record<string, unknown>>, on: { read?: () => void; write?: () => void } = {}): App =>
     ({
       vault: { getFileByPath: (path: string) => (path in notes ? fileAt(path) : null) },
       fileManager: {
         processFrontMatter: async ({ path }: { path: string }, fn: (frontmatter: unknown) => void) => {
           if (path === "broken.md") throw new Error("bad YAML");
           await Promise.resolve();
+          on.read?.();
           const draft = { ...notes[path] };
           fn(draft);
           notes[path] = draft;
-          onWrite?.();
+          on.write?.();
         },
       },
     }) as unknown as App;
@@ -114,15 +115,16 @@ describe("applyMigration", () => {
   });
 
   it.each([
-    ["before the run", 0],
-    ["while its update was reading", 1],
-  ])("leaves another note alone that took a planned path %s", async (_, checksBefore) => {
+    ["before the run", true],
+    ["while its update was reading", false],
+  ])("leaves another note alone that took a planned path %s", async (_, takenAtStart) => {
     const notes = { "a.md": { priority: true }, "b.md": { priority: true } };
-    const app = fakeApp(notes);
-    let checks = 0;
-    app.vault.getFileByPath = (path) => (path === "a.md" && checks++ >= checksBefore ? ({ path } as TFile) : fileAt(path));
+    let taken = takenAtStart;
+    const app = fakeApp(notes, { read: () => (taken = true) });
+    app.vault.getFileByPath = (path) => (path === "a.md" && taken ? ({ path } as TFile) : fileAt(path));
+    const entries = ["a.md", "b.md"].map((path) => ({ ...at(path), key: "priority", value: true }));
 
-    expect(await applyMigration(app, [change("a.md"), change("b.md")])).toEqual({
+    expect(await applyMigration(app, planMigration(entries, defaultChoice(DEFAULT_LEVELS), DEFAULT_LEVELS))).toEqual({
       changed: ["b.md"],
       skipped: [],
       failed: [{ path: "a.md", reason: "The note was moved or deleted after the preview opened." }],
@@ -133,7 +135,7 @@ describe("applyMigration", () => {
   it("stops before the next note once aborted", async () => {
     const notes = { "a.md": { priority: true }, "b.md": { priority: true } };
     const stop = new AbortController();
-    const report = await applyMigration(fakeApp(notes, () => stop.abort()), [change("a.md"), change("b.md")], stop.signal);
+    const report = await applyMigration(fakeApp(notes, { write: () => stop.abort() }), [change("a.md"), change("b.md")], stop.signal);
 
     expect(report.changed).toEqual(["a.md"]);
     expect(notes["b.md"]).toEqual({ priority: true });
