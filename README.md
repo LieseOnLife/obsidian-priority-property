@@ -61,7 +61,7 @@ A value that isn't one of your labels stays in the note until you pick a level.
 
 ### Sorting
 
-Levels are stored as text, so Bases and Dataview sort them alphabetically, not by their order in the plugin's settings. That order only sets the dropdown.
+Levels are stored as text, so Bases and Dataview sort them alphabetically, not by their order in the plugin's settings. That order only sets the dropdown, and which level [Migrate](#migrate) suggests for `true`.
 
 With the default labels, an ascending sort puts `0 - top` first. If you write your own labels, start each with a number to keep them in order. Without numbers, `High`, `Low` and `Medium` sort in that order. For ten or more levels, use two digits: `01`, `02`, up to `10`.
 
@@ -88,7 +88,7 @@ If you used `priority` as a checkbox, the command **Migrate true/false priority 
 
 1. Run the command from the command palette. It lists every note whose `priority` is `true` or `false`, with what each value becomes.
 2. Under **Change true to** and **Change false to**, choose a level or **Remove the property**. At first, `true` becomes your second level (or your only one) and `false` is removed.
-3. Press the **Migrate** button. Nothing changes before that. At the end you see how many notes changed, and which ones were skipped or failed.
+3. Press the **Migrate** button. Nothing changes before that. At the end you see how many notes changed, and which ones were skipped or failed. Keep the plugin on until then: turning it off stops the migration partway, with no report.
 
 Only real `true` and `false` values count, not text such as `"true"`. A note whose priority changed after the list opened is skipped.
 
@@ -102,7 +102,7 @@ Obsidian rewrites the whole properties block of each note it changes. YAML comme
 - **Migrating can't be undone**, and it rewrites the properties block of each note it changes. See [Migrate](#migrate).
 - **It hasn't been tested on mobile.** Obsidian lets you install it there.
 
-The plugin doesn't change the property's type in Obsidian. Disable it and `priority` shows the standard editor again.
+The plugin doesn't change the property's type in Obsidian. If you had set it to Checkbox, it stays Checkbox, even after a migration. Disable the plugin and `priority` shows the standard editor again.
 
 ## Development
 
@@ -118,14 +118,14 @@ npm test
 
 ### Try it in a scratch vault
 
-`scripts/dev-vault.sh` builds the plugin and opens it in two scratch vaults with sample notes. It needs macOS, `jq` and Obsidian's command line interface (`obsidian`). Each run resets the sample notes.
+`scripts/dev-vault.sh` builds the plugin and opens it in two scratch vaults with sample notes. It needs macOS, `jq` and Obsidian's command line interface (`obsidian`). Each run resets the sample notes and Base, the property types and the list of enabled plugins in both vaults.
 
 The script can only open vaults Obsidian already knows, so the first run stops and prints two folders. In Obsidian, choose **Open another vault**, then **Open folder as vault**, for each folder. Then run the script again.
 
 ### Cut a release
 
 1. In a pull request, set the new version in `manifest.json` and `package.json`, and add it to `versions.json` with the oldest Obsidian version it supports. Run `npm install` to update `package-lock.json`.
-2. After the merge, tag that commit on `main` with the exact version, without a leading `v`, and push the tag: `git tag 0.2.0 && git push origin 0.2.0`.
+2. After the merge, tag the latest commit on GitHub's `main` with the exact version, without a leading `v`, and push the tag: `git fetch origin && git tag -m 0.2.0 0.2.0 origin/main && git push origin 0.2.0`.
 3. The [release workflow](.github/workflows/release.yml) checks, tests and builds the plugin, then creates a draft release with the three files. If the tag isn't the version in `manifest.json`, it fails and creates nothing.
 4. Read the draft on the Releases page and publish it.
 
