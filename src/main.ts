@@ -37,10 +37,21 @@ export default class PriorityPropertyPlugin extends Plugin {
     this.saveWarning?.hide();
     this.saveWarning = null;
     if (JSON.stringify(saved) === JSON.stringify(this.settings)) return;
-    this.saveWarning = new Notice(
+    this.showSaveWarning();
+  }
+
+  private showSaveWarning(): void {
+    // Obsidian shows a Notice in the active window, usually Settings, and it goes when that window closes.
+    const shownIn = activeWindow;
+    const warning = new Notice(
       "Priority Property couldn't save your levels. They work until Obsidian restarts, then they're lost. " +
         `Check that ${this.manifest.dir}/data.json can be read and written and the disk isn't full, then edit a level to save again.`,
       0,
     );
+    this.saveWarning = warning;
+    // By then Obsidian has made the main window active again, so the next Notice shows there.
+    this.registerDomEvent(shownIn, "pagehide", () => {
+      if (this.saveWarning === warning) this.showSaveWarning();
+    });
   }
 }
